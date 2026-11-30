@@ -26,6 +26,8 @@ test("matches Codex model prices before the gpt-5 fallback", () => {
 
 test("matches the built-in Codex price table", () => {
   const prices: Record<string, [number, number, number, number]> = {
+    "gpt-6.2-astra": [8, 0.4, 10, 40],
+    "gpt-6.2-sol": [2, 0.1, 2.5, 10],
     "gpt-6-astra": [10, 1, 12.5, 50],
     "gpt-6.1-sol": [2, 0.1, 2.5, 10],
     "gpt-6.1-terra": [1, 0.05, 1.25, 5],
@@ -121,6 +123,8 @@ test("config pricing overrides take precedence over built-in prices", () => {
 test("prices each Claude version at its own list rate", () => {
   // [in, out, 5m cache write, cache read, 1h cache write]
   const prices: Record<string, [number, number, number, number, number]> = {
+    "claude-fable-5-2": [8, 40, 10, 0.2, 16],
+    "claude-mythos-5-2": [8, 40, 10, 0.2, 16],
     "claude-fable-5-1": [10, 50, 12.5, 0.25, 20],
     "claude-fable-5": [10, 50, 12.5, 1, 20],
     "claude-mythos-5-1": [10, 50, 12.5, 0.25, 20],
@@ -152,7 +156,7 @@ test("prices unknown Claude versions at the newest rate of their family", () => 
   assert.deepEqual(priceFor("claude-opus-6"), priceFor("claude-opus-5-5"));
   assert.deepEqual(priceFor("claude-sonnet-6"), priceFor("claude-sonnet-5-5"));
   assert.deepEqual(priceFor("claude-haiku-6"), priceFor("claude-haiku-5-5"));
-  assert.deepEqual(priceFor("claude-fable-6"), priceFor("claude-fable-5-1"));
+  assert.deepEqual(priceFor("claude-fable-6"), priceFor("claude-fable-5-2"));
 });
 
 test("matches provider-prefixed Claude model ids", () => {
@@ -176,7 +180,7 @@ test("resolves Claude ids in provider and dotted forms by version", () => {
 });
 
 test("prices a newer minor version at the newest known rate, not an older prefix", () => {
-  assert.deepEqual(priceFor("claude-fable-5-2"), priceFor("claude-fable-5-1"));
+  assert.deepEqual(priceFor("claude-fable-5-3"), priceFor("claude-fable-5-2"));
   assert.deepEqual(priceFor("claude-opus-5-6"), priceFor("claude-opus-5-5"));
   assert.deepEqual(priceFor("claude-opus-4-10"), priceFor("claude-opus-4-5"));
   assert.deepEqual(priceFor("claude-opus"), priceFor("claude-opus-5-5"));

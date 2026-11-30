@@ -6,6 +6,25 @@ package version (each release is tagged `vX.Y.Z` in git).
 
 ## [Unreleased]
 
+## [0.4.4] — 2026-11-30
+
+### Changed
+
+- Prices checked against the official pages on 2026-11-30.
+- Claude: added Fable 5.2 / Mythos 5.2 ($8 input / $0.20 cache read / $10 and
+  $16 cache write for 5 minutes and 1 hour / $40 output). They previously took
+  the Fable 5.1 rate (input $10 → $8, cache read $0.25 → $0.20, 5-minute cache
+  write $12.50 → $10, 1-hour cache write $20 → $16, output $50 → $40).
+- Codex: added `gpt-6.2-astra` ($8 input / $0.40 cached input / $10 cache
+  write / $40 output). It previously used the generic $3/$15 fallback
+  (input $3 → $8, cached input $0.30 → $0.40, cache write $3.75 → $10,
+  output $15 → $40).
+- Codex: added `gpt-6.2-sol` ($2 input / $0.10 cached input / $2.50 cache
+  write / $10 output). It previously used the generic $3/$15 fallback
+  (input $3 → $2, cached input $0.30 → $0.10, cache write $3.75 → $2.50,
+  output $15 → $10).
+- Grok and DeepSeek prices are unchanged.
+
 ## [0.4.3] — 2026-11-02
 
 ### Changed
