@@ -14,8 +14,8 @@ test("matches Codex model prices before the gpt-5 fallback", () => {
   assert.equal(priceFor("gpt-5.4").out, 15);
   assert.equal(priceFor("gpt-5.5").in, 5);
   assert.equal(priceFor("gpt-5.5").cw, 0);
-  assert.equal(priceFor("gpt-5.6-sol").cr, 0.4);
-  assert.equal(priceFor("gpt-5.6-sol").cw, 5);
+  assert.equal(priceFor("gpt-5.6-sol").cr, 0.5);
+  assert.equal(priceFor("gpt-5.6-sol").cw, 6.25);
   assert.equal(priceFor("gpt-5.6-terra").out, 12);
   assert.equal(priceFor("gpt-5.6-terra").cw, 2.5);
   assert.equal(priceFor("gpt-5.6-luna").in, 0.2);
@@ -33,7 +33,7 @@ test("matches the built-in Codex price table", () => {
     "gpt-6.1-terra": [1, 0.05, 1.25, 5],
     "gpt-6-sol": [2, 0.2, 2.5, 10],
     "gpt-6-luna": [0.1, 0.01, 0.125, 0.5],
-    "gpt-5.6-sol": [4, 0.4, 5, 20],
+    "gpt-5.6-sol": [5, 0.5, 6.25, 30],
     "gpt-5.6-terra": [2, 0.2, 2.5, 12],
     "gpt-5.6-luna": [0.2, 0.02, 0.25, 1.2],
     "gpt-5.5": [5, 0.5, 0, 30],

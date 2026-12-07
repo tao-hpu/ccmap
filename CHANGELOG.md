@@ -6,6 +6,15 @@ package version (each release is tagged `vX.Y.Z` in git).
 
 ## [Unreleased]
 
+## [0.4.5] — 2026-12-07
+
+### Changed
+
+- Prices checked against the official pages on 2026-12-07.
+- Codex: updated `gpt-5.6-sol` (input $4 → $5, cached input $0.40 → $0.50,
+  cache write $5 → $6.25, output $20 → $30).
+- Claude, Grok and DeepSeek prices are unchanged.
+
 ## [0.4.4] — 2026-11-30
 
 ### Changed
