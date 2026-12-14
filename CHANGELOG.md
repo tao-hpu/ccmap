@@ -6,6 +6,16 @@ package version (each release is tagged `vX.Y.Z` in git).
 
 ## [Unreleased]
 
+## [0.4.6] — 2026-12-14
+
+### Changed
+
+- Prices checked against the official pages on 2026-12-14.
+- Codex: added `gpt-6.3-astra` ($8 input / $0.40 cached input / $10 cache
+  write / $40 output). It previously took the generic fallback (input $3 → $8,
+  cached input $0.30 → $0.40, cache write $3.75 → $10, output $15 → $40).
+- Claude, Grok and DeepSeek prices are unchanged.
+
 ## [0.4.5] — 2026-12-07
 
 ### Changed

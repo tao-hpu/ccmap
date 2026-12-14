@@ -26,6 +26,7 @@ test("matches Codex model prices before the gpt-5 fallback", () => {
 
 test("matches the built-in Codex price table", () => {
   const prices: Record<string, [number, number, number, number]> = {
+    "gpt-6.3-astra": [8, 0.4, 10, 40],
     "gpt-6.2-astra": [8, 0.4, 10, 40],
     "gpt-6.2-sol": [2, 0.1, 2.5, 10],
     "gpt-6-astra": [10, 1, 12.5, 50],
