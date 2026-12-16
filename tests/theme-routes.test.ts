@@ -159,7 +159,9 @@ test("Node and Worker HTML aliases select the same Codex report", async (t) => {
       assert.match(nodeResponse.headers.get("content-type") ?? "", /^text\/html/);
       assert.match(workerResponse.headers.get("content-type") ?? "", /^text\/html/);
       const [nodeHtml, workerHtml] = await Promise.all([nodeResponse.text(), workerResponse.text()]);
-      assert.equal(nodeHtml, workerHtml);
+      // Only the Node server can make PNGs; everything else is identical.
+      assert.ok(nodeHtml.includes(",PNG=true;"));
+      assert.equal(nodeHtml.replace(",PNG=true;", ",PNG=false;"), workerHtml);
       assert.ok(nodeHtml.includes(`--bg:${THEMES[theme].bg}`));
     }
   }

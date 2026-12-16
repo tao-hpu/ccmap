@@ -3,7 +3,8 @@
 // stays for readers without them.
 
 // Plain string (no template literals or ${ } inside): it is embedded in the
-// page's own template literal. CITY is defined by the page, see citySpec().
+// page's own template literal. CITY (see citySpec) and T (strings) are
+// defined by the page.
 export const CITY_JS = `
 (function(){
   var box=document.querySelector('.city'),svg=box&&box.querySelector('svg');
@@ -21,18 +22,18 @@ export const CITY_JS = `
   });
   cv.tabIndex=0;
   cv.setAttribute('role','img');
-  cv.setAttribute('aria-label',svg.getAttribute('aria-label')+'. Arrow keys turn it.');
+  cv.setAttribute('aria-label',svg.getAttribute('aria-label')+T.keys);
   svg.style.display='none';
   box.appendChild(cv);
   var bar=document.createElement('div');bar.className='city-bar';
   var btn=document.createElement('button');btn.type='button';btn.className='btn';
-  var note=document.createElement('span');note.textContent='Drag to turn';
+  var note=document.createElement('span');note.textContent=T.drag;
   bar.appendChild(note);bar.appendChild(btn);box.appendChild(bar);
 
   var yaw=START.yaw,pitch=START.pitch,vel=0,W=0,H=0,dpr=1;
   var still=window.matchMedia&&matchMedia('(prefers-reduced-motion: reduce)').matches;
   var auto=!still,held=false,hover=false,seen=true,idleUntil=0,raf=0,last=0,timer=0,pid=null,shapes=[],peak=null;
-  function label(){btn.textContent=auto?'Pause':'Rotate'}
+  function label(){btn.textContent=auto?T.pause:T.rotate}
   label();
 
   function mix(a,b,t){
@@ -112,7 +113,7 @@ export const CITY_JS = `
     g.strokeStyle=CITY.text;g.lineWidth=1.5;g.beginPath();g.moveTo(x,y-3);g.lineTo(x,ly-12);g.stroke();
     var right=x<W/2,tx=x+(right?10:-10);
     g.textAlign=right?'left':'right';g.lineJoin='round';g.strokeStyle=CITY.bg;g.lineWidth=5;
-    [[CITY.label,ly,"600 14px 'CM Mono',monospace",CITY.text],['busiest day',ly+17,"500 12px 'CM Mono',monospace",CITY.sub]].forEach(function(t){
+    [[CITY.label,ly,"600 14px 'CM Mono','PingFang SC','Microsoft YaHei',monospace",CITY.text],[T.busiest,ly+17,"500 12px 'CM Mono','PingFang SC','Microsoft YaHei',monospace",CITY.sub]].forEach(function(t){
       g.font=t[2];g.strokeText(t[0],tx,t[1]);g.fillStyle=t[3];g.fillText(t[0],tx,t[1]);
     });
   }

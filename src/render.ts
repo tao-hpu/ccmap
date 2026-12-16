@@ -1,5 +1,6 @@
 import { SOURCES, type DayStat } from "./sources.js";
 import { text as outlined } from "./text.js";
+import { STRINGS, type Lang } from "./i18n.js";
 
 export interface RenderOptions {
   weeks?: number; // how many weeks back to show
@@ -9,6 +10,7 @@ export interface RenderOptions {
   border?: boolean; // draw the card border (default false; ?border=true to add)
   rounded?: boolean; // round the card + cell corners (default false = square; ?rounded=true)
   outline?: boolean; // draw text as paths, for rasterizing without fonts
+  lang?: Lang; // labels and tooltips; badges stay in English
   anim?: string; // "none" | "ember" | "wave" | "cascade"
 }
 
@@ -140,6 +142,8 @@ export function renderSVG(
   opts: RenderOptions = {}
 ): string {
   const weeks = opts.weeks ?? 26;
+  const L = STRINGS[opts.lang ?? "en"];
+  const num = opts.lang === "zh" ? L.fmt : fmt;
   const metric = opts.metric ?? "tokens";
   const c = resolveTheme(opts.theme);
   const border = opts.border === true; // default: no border
@@ -199,13 +203,8 @@ export function renderSVG(
     const y = padTop + row * STEP;
     let tip = key;
     if (ds && ds.tokens > 0) {
-      const parts = [`${fmt(ds.tokens)} tok`, `$${ds.cost.toFixed(2)}${ds.unpricedTokens ? " (partial estimate)" : ""}`];
-      if (ds.bySource) {
-        const mix = SOURCES.filter((s) => (ds.bySource[s] ?? 0) > 0).map((s) => `${s} ${fmt(ds.bySource[s])}`);
-        if (mix.length) parts.push(mix.join(" / "));
-      }
-      if (ds.sessions && ds.sessions.size) parts.push(`${ds.sessions.size} sessions`);
-      tip = `${key} · ${parts.join(" · ")}`;
+      const split = SOURCES.filter((s) => (ds.bySource?.[s] ?? 0) > 0).map((s) => `${s} ${num(ds.bySource[s])}`).join(" / ");
+      tip = L.heat.tip(key, num(ds.tokens), `$${ds.cost.toFixed(2)}`, !!ds.unpricedTokens, split, ds.sessions?.size ?? 0);
     }
     // cascade animates every cell (the grid "grows in"); wave/ember only lit cells
     const animated = anim === "cascade" ? true : anim !== "none" && lv >= 0;
@@ -231,7 +230,7 @@ export function renderSVG(
       ? outlined(x, y, s.replace(/\p{Extended_Pictographic}\uFE0F?\s?/gu, ""), { size: size * 0.92, fill, face: weight ? "monoBold" : "mono" })
       : `<text x="${x}" y="${y}" fill="${fill}" font-size="${size}"${weight}>${s}</text>`;
   const title = opts.title ?? "Coding heatmap";
-  const sub = `${fmt(totals.totalTokens)} tokens · $${Math.round(totals.totalCost).toLocaleString("en-US")}${totals.unpricedTokens ? " (partial)" : ""} · 🔥 ${totals.streak}d streak`;
+  const sub = L.heat.sub(num(totals.totalTokens), `$${Math.round(totals.totalCost).toLocaleString("en-US")}`, !!totals.unpricedTokens, totals.streak);
 
   // month labels along the top
   const monthLabels: string[] = [];
@@ -246,7 +245,7 @@ export function renderSVG(
         lastLabelCol = cc;
         const x = padX + cc * STEP;
         monthLabels.push(
-          label(x, padTop - 6, 10, c.sub, cur3.toLocaleString("en", { month: "short" }))
+          label(x, padTop - 6, 10, c.sub, L.monthName(dateKey(cur3)))
         );
       }
       cc++;

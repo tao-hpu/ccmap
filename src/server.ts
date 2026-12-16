@@ -20,6 +20,7 @@ import { dirname } from "node:path";
 import { renderSVG } from "./render.js";
 import { renderReport } from "./report.js";
 import { CARD_SIZE, isCardStyle, renderCard } from "./cards.js";
+import { parseLang, preferredLang } from "./i18n.js";
 import { cardParams, renderHome, renderMissing, renderSampleCard } from "./landing.js";
 import { svgToPng } from "./raster.js";
 import { MAX_DAYS, stored, type ReportData } from "./stats.js";
@@ -182,7 +183,8 @@ const SVG_HEADERS = {
   "cache-control": "public, max-age=300",
   "access-control-allow-origin": "*",
 };
-const HTML_HEADERS = { "content-type": "text/html; charset=utf-8", "cache-control": "public, max-age=300" };
+// Private: pages differ by Accept-Language, which shared caches may ignore.
+const HTML_HEADERS = { "content-type": "text/html; charset=utf-8", "cache-control": "private, max-age=300", vary: "Accept-Language" };
 
 function handleBadge(user: string, url: URL, res: ServerResponse, origin: string): void {
   if (!USER_RE.test(user)) return send(res, 400, "bad user");
@@ -257,21 +259,25 @@ async function handlePng(req: IncomingMessage, user: string, url: URL, res: Serv
   } catch (e) {
     console.error(`png failed for ${user}: ${(e as Error).message}`);
     // rasterizer unavailable: degrade to the SVG so the route never hard-fails
-    const q = new URLSearchParams(badge ? { theme: badgeTheme } : { card: o.style, shape: o.shape, theme: o.theme, period: o.period });
+    const q = new URLSearchParams(badge ? { theme: badgeTheme } : { card: o.style, shape: o.shape, theme: o.theme, period: o.period, lang: o.lang });
     res.writeHead(302, { location: `/u/${encodeURIComponent(user)}.svg?${q}` });
     res.end();
   }
 }
 
+const langFixed = (url: URL) => !!parseLang(url.searchParams.get("lang"));
+const langOf = (req: IncomingMessage, url: URL) => parseLang(url.searchParams.get("lang")) ?? preferredLang(req.headers["accept-language"]);
+
 function handleReport(req: IncomingMessage, user: string, url: URL, res: ServerResponse): void {
+  const lang = langOf(req, url);
   if (!USER_RE.test(user)) return send(res, 400, "bad user");
   const raw = kvGet(`user:${user}`);
-  if (!raw) return send(res, 404, renderMissing(user), { ...HTML_HEADERS, "cache-control": "no-store" });
+  if (!raw) return send(res, 404, renderMissing(user, lang, langFixed(url)), { ...HTML_HEADERS, "cache-control": "no-store" });
   const p = stored(raw, user);
   const q = url.searchParams;
   const html = renderReport(
     { user, totals: p.totals, byModel: p.byModel, days: p.days },
-    { theme: q.get("theme") || undefined, period: q.get("period") || undefined, card: q.get("card") || undefined, origin: originOf(req, url), share: true, cacheBust: q.get("v") || undefined }
+    { theme: q.get("theme") || undefined, period: q.get("period") || undefined, card: q.get("card") || undefined, origin: originOf(req, url), share: true, cacheBust: q.get("v") || undefined, lang, langFixed: langFixed(url), png: true }
   );
   send(res, 200, html, HTML_HEADERS);
 }
@@ -295,7 +301,7 @@ const server = createServer(async (req, res) => {
     if (method === "GET" && h) return handleReport(req, decodeURIComponent(h[1]), url, res);
 
     if (path === "/health") return send(res, 200, "ok");
-    if (method === "GET" && path === "/") return send(res, 200, renderHome(originOf(req, url), true), HTML_HEADERS);
+    if (method === "GET" && path === "/") return send(res, 200, renderHome(originOf(req, url), true, langOf(req, url), langFixed(url)), HTML_HEADERS);
     if (method === "GET" && path === "/sample.svg") return send(res, 200, renderSampleCard(url.searchParams, originOf(req, url)), SVG_HEADERS);
     if (method === "GET" && path === "/sample.png") {
       const o = cardParams(url.searchParams), origin = originOf(req, url);

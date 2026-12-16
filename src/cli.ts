@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+import { LANGS, parseLang, type Lang } from "./i18n.js";
 import { writeFileSync, readFileSync, existsSync, unlinkSync, mkdirSync } from "node:fs";
 import { randomBytes } from "node:crypto";
 import { spawn, spawnSync } from "node:child_process";
@@ -234,6 +235,13 @@ function periodArg(args: string[]): string {
   process.exit(1);
 }
 
+// --lang, else the language of the terminal session.
+function langArg(args: string[]): Lang {
+  if (argVal(args, "--lang")) return oneOf(args, "--lang", LANGS);
+  const env = process.env;
+  return parseLang(env.LC_ALL || env.LC_MESSAGES || env.LANG) ?? "en";
+}
+
 function oneOf<T extends string>(args: string[], flag: string, allowed: readonly T[]): T {
   const v = argVal(args, flag) ?? allowed[0];
   if ((allowed as readonly string[]).includes(v)) return v as T;
@@ -332,7 +340,7 @@ function cmdReport(cfg: Config, args: string[]) {
   const period = periodArg(args);
   const res = scanLocal(cfg);
   const payload = buildPayload(res, cfg);
-  const html = renderReport({ user: cfg.user, totals: payload.totals, byModel: payload.byModel, days: payload.days }, { theme, period, origin: cfg.endpoint });
+  const html = renderReport({ user: cfg.user, totals: payload.totals, byModel: payload.byModel, days: payload.days }, { theme, period, lang: langArg(args), origin: cfg.endpoint });
   writeFileSync(out, html);
   console.log(`wrote ${out}  (open in a browser)`);
 }
@@ -342,12 +350,12 @@ async function cmdCard(cfg: Config, args: string[]) {
   const style = oneOf<CardStyle>(args, "--style", CARD_STYLES);
   const shape = oneOf<CardShape>(args, "--shape", CARD_SHAPES);
   const period = periodArg(args);
-  const theme = argVal(args, "--theme") ?? pageTheme(cfg);
+  const theme = argVal(args, "--theme") ?? pageTheme(cfg), lang = langArg(args);
   const out = argVal(args, "--out") ?? `ccmap-${style}.png`;
   const payload = buildPayload(scanLocal(cfg), cfg);
   const svg = renderCard(
     { ...payload, user: cfg.user ?? deriveUsername() },
-    { style, shape, theme, period, origin: cfg.endpoint ?? DEFAULT_ENDPOINT, published: !!cfg.token }
+    { style, shape, theme, period, lang, origin: cfg.endpoint ?? DEFAULT_ENDPOINT, published: !!cfg.token }
   );
   let file = out;
   if (/\.svg$/i.test(out)) writeFileSync(out, svg);
@@ -718,14 +726,14 @@ Usage:
   ccmap scan [--period <p>] [--json]
                                    Summarize local usage (no upload)
   ccmap card [--style skyline|mosaic|receipt] [--shape wide|portrait]
-             [--period <p>] [--theme <name>] [--out card.png]
+             [--period <p>] [--theme <name>] [--lang en|zh] [--out card.png]
                                    Save a share card as PNG or SVG (no upload)
                                    <p> is 7d, 30d, 90d, year, all, or a year such as 2026
   ccmap render [--out f.svg]       Render a heatmap SVG locally
                 [--metric tokens|cost] [--weeks 26] [--border] [--rounded] (both opt-in)
                 [--theme ${THEME_HELP}]
                 [--anim none|ember|wave|cascade]
-  ccmap report [--out f.html] [--period <p>] [--theme ${THEME_HELP}]
+  ccmap report [--out f.html] [--period <p>] [--lang en|zh] [--theme ${THEME_HELP}]
                                    Render a full shareable HTML report locally
   ccmap login --user <name> --endpoint <url> [--invite <code>]
                                    Claim a specific username (optional — push auto-claims).

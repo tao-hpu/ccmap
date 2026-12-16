@@ -1,5 +1,7 @@
 # ccmap
 
+English | [简体中文](README.zh-CN.md)
+
 Coding heatmap for **Claude Code + Codex + Grok + DeepSeek Harness**. Scans local logs and renders a
 GitHub-style contribution heatmap — in your terminal, as a local SVG/HTML report, or
 published to a public **report page** (`https://.../u/<you>`) with an embeddable badge.
@@ -35,9 +37,9 @@ Don't want to install? `npx @tao-hpu/ccmap@latest scan` runs it once, always lat
 | Command | What it does |
 | --- | --- |
 | `ccmap scan [--period …] [--json]` | Summarize local usage (tokens, est. cost, streak, model mix) + terminal heatmap. `--json` prints the same numbers for scripts. |
-| `ccmap card [--style skyline\|mosaic\|receipt] [--shape wide\|portrait] [--period …] [--theme …] [--out card.png]` | Save a [share card](#share-cards) as PNG (or SVG, by file extension). |
+| `ccmap card [--style skyline\|mosaic\|receipt] [--shape wide\|portrait] [--period …] [--theme …] [--lang en\|zh] [--out card.png]` | Save a [share card](#share-cards) as PNG (or SVG, by file extension). |
 | `ccmap render [--out f.svg] [--theme …] [--anim ember\|wave\|cascade] [--metric tokens\|cost] [--weeks 26] [--border] [--rounded]` | Render a heatmap SVG locally. |
-| `ccmap report [--out f.html] [--period …] [--theme …]` | Render the full HTML report. |
+| `ccmap report [--out f.html] [--period …] [--theme …] [--lang en\|zh]` | Render the full HTML report. |
 
 `--period` takes `7d`, `30d`, `90d`, `year`, `all` (default) or a calendar year such as `2026`.
 
@@ -65,7 +67,7 @@ Don't want to install? `npx @tao-hpu/ccmap@latest scan` runs it once, always lat
 - Codex: `~/.codex/sessions/YYYY/MM/DD/rollout-*.jsonl` (`token_count` events)
 - Grok: `~/.grok/sessions/**/updates.jsonl` (`turn_completed` events)
 - DeepSeek Harness: `~/.dsh/sessions/**/session[.vN].jsonl[.zstd]`
-  (v0–v3; `$DSH_HOME/sessions` when `DSH_HOME` is set)
+  (v0–v4; `$DSH_HOME/sessions` when `DSH_HOME` is set)
 
 Each engine you've used shows up on its own in the model mix, the daily chart and
 the engine-split donut; ones you haven't are simply absent. Grok's logs are much
@@ -274,6 +276,18 @@ with a QR code to your report). Three ways to get one:
 Text in the cards is drawn as vector outlines, so they need no fonts on the server.
 PNG output uses the optional dependency `@resvg/resvg-wasm`; without it the CLI saves
 an SVG and the server redirects `.png` to `.svg`. The Cloudflare Worker serves SVG only.
+
+### Languages
+
+Cards, reports and the home page come in English and Chinese. Chinese counts use
+万 (10,000) and 亿 (100 million).
+
+- **Pages** follow the browser's language and have a switch; `?lang=en` or `?lang=zh` overrides it.
+- **Image URLs** are English unless `lang=zh` is given. Links copied from a Chinese report include it.
+- **CLI**: `--lang en|zh` on `card` and `report`; without it, the terminal's locale decides.
+
+Badges are in English. All wording is in `src/i18n.ts`. Card text is drawn from embedded
+outlines, so after changing a Chinese card string run `scripts/build-fonts.py`.
 
 ## Your report page & badge
 

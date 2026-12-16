@@ -4,9 +4,10 @@ import { CARD_STYLES, citySpec, isCardStyle, renderCard, renderSkyline, type Car
 import { CITY_JS } from "./city.js";
 import { embedSection, SHARE_JS, studioSection, type StudioPeriod } from "./share.js";
 import { FONT_CSS } from "./webfonts.js";
+import { STRINGS, type Lang, type Strings } from "./i18n.js";
 import { escapeXml as esc } from "./text.js";
 import {
-  ENGINE_LABELS, TIERS, addDays, calendar, cleanData, fmt, lastDayOf, money, monthName, rankFor, shortDate, viewOf, weekday,
+  ENGINE_LABELS, TIERS, addDays, calendar, cleanData, lastDayOf, money, rankFor, viewOf, weekday,
   type ReportData, type ReportDay, type Tier, type View,
 } from "./stats.js";
 
@@ -39,6 +40,9 @@ export interface ReportOptions {
   share?: boolean; // include the share and embed sections (hosted report only)
   weeks?: number; // heatmap span for the portrait card
   period?: string; // "all", "7d", "30d", "90d", "year" or a calendar year
+  lang?: Lang;
+  langFixed?: boolean; // the URL named the language: keep it in links to this page
+  png?: boolean; // this server can rasterize cards
   card?: string; // share card design used for the link preview
   cacheBust?: string; // appended to og:image so X/Slack refetch a fresh card
   now?: Date;
@@ -103,6 +107,7 @@ const TOOLTIP_JS = `
 
 // Stacked bars, one per calendar day, one band per engine.
 function dailyChart(
+  L: Strings,
   tail: ReportDay[],
   palette: Record<Source, string>
 ): string {
@@ -115,8 +120,8 @@ function dailyChart(
     .map((d, i) => {
       const x = pad + i * bw;
       const w = (bw - 2).toFixed(1);
-      const split = stack.map((e) => `${e.key} ${fmt(d[e.key] ?? 0)}`).join(", ");
-      const title = `<title>${d.date}: ${fmt(d.tokens)} tokens, $${d.cost.toFixed(2)}${d.unpricedTokens ? " (partial estimate)" : ""}  (${split})</title>`;
+      const split = stack.map((e) => `${e.key} ${L.fmt(d[e.key] ?? 0)}`).join(L.card.sep);
+      const title = `<title>${L.dayTip(d.date, L.fmt(d.tokens), `$${d.cost.toFixed(2)}`, !!d.unpricedTokens)}${L.card.sep}${split}</title>`;
       let y = H - 4;
       let r = "";
       // bottom-up, so the first engine in ENGINES caps the bar
@@ -147,9 +152,9 @@ function engineParts(
   return shown.map((e) => [e.label, src[e.key] ?? 0, palette[e.key]]);
 }
 
-function engineSplitLabel(src: ReportData["totals"]["bySource"]): string {
+function engineSplitLabel(L: Strings, src: ReportData["totals"]["bySource"]): string {
   const used = ENGINES.filter((e) => (src[e.key] ?? 0) > 0).map((e) => e.label);
-  return used.length > 1 ? used.join(" vs ") : "Engine split";
+  return used.length > 1 && L.report.vs ? used.join(L.report.vs) : L.report.split;
 }
 
 function sharePercent(value: number, total: number): string {
@@ -160,7 +165,7 @@ function sharePercent(value: number, total: number): string {
   return `${Number(pct.toFixed(1))}%`;
 }
 
-function donut(parts: [string, number, string][], c: ReturnType<typeof resolveTheme>): string {
+function donut(L: Strings, parts: [string, number, string][], c: ReturnType<typeof resolveTheme>): string {
   const total = parts.reduce((s, p) => s + p[1], 0) || 1;
   const D = 200, cx = D / 2, cy = D / 2, r = 78, sw = 30;
   const point = (fraction: number): string => {
@@ -171,7 +176,7 @@ function donut(parts: [string, number, string][], c: ReturnType<typeof resolveTh
   const rings = parts
     .map(([label, v, color]) => {
       if (v <= 0) return "";
-      const title = `<title>${esc(label)}: ${esc(sharePercent(v, total))} · ${fmt(v)}</title>`;
+      const title = `<title>${esc(label)}: ${esc(sharePercent(v, total))} · ${L.fmt(v)}</title>`;
       const style = `class="arc" fill="none" stroke="${color}" stroke-width="${sw}"`;
       // A full circle needs its own shape: an SVG arc with identical endpoints is empty.
       if (v === total) return `<circle ${style} cx="${cx}" cy="${cy}" r="${r}">${title}</circle>`;
@@ -186,13 +191,13 @@ function donut(parts: [string, number, string][], c: ReturnType<typeof resolveTh
   const top = parts.slice().sort((a, b) => b[1] - a[1])[0];
   const topPct = sharePercent(top[1], total);
   const legend = parts
-    .map(([label, v, color]) => `<span><i style="background:${color}"></i>${esc(label)} · ${esc(sharePercent(v, total))} · ${fmt(v)}</span>`)
+    .map(([label, v, color]) => `<span><i style="background:${color}"></i>${esc(label)} · ${esc(sharePercent(v, total))} · ${L.fmt(v)}</span>`)
     .join("");
   return `<div class="donut"><svg viewBox="0 0 ${D} ${D}" width="${D}" height="${D}" style="max-width:100%">${rings}<text x="${cx}" y="${cy - 4}" text-anchor="middle" font-size="26" font-weight="800" fill="${c.text}">${esc(topPct)}</text><text x="${cx}" y="${cy + 20}" text-anchor="middle" font-size="14" fill="${c.sub}">${esc(top[0])}</text></svg><div class="donut-legend">${legend}</div></div>`;
 }
 
 // Cumulative token total over the whole window — an area/line trajectory.
-function cumulativeArea(days: ReportDay[], c: ReturnType<typeof resolveTheme>): string {
+function cumulativeArea(L: Strings, days: ReportDay[], c: ReturnType<typeof resolveTheme>): string {
   if (!days.length) return "";
   let acc = 0;
   const pts = days.map((d) => { acc += d.tokens; return { date: d.date, c: acc, day: d.tokens }; });
@@ -208,7 +213,7 @@ function cumulativeArea(days: ReportDay[], c: ReturnType<typeof resolveTheme>): 
   pts.forEach((p, i) => {
     const m = p.date.slice(0, 7);
     const x = X(i);
-    if (m !== lastM && x - lastX >= W / 7 && x < W - 40) { lastM = m; lastX = x; labels.push(`<span style="left:${((x / W) * 100).toFixed(1)}%">${monthName(p.date)}</span>`); }
+    if (m !== lastM && x - lastX >= W / 7 && x < W - 40) { lastM = m; lastX = x; labels.push(`<span style="left:${((x / W) * 100).toFixed(1)}%">${L.monthName(p.date)}</span>`); }
     else if (m !== lastM) lastM = m;
   });
   // A crosshair (dashed guide line + marker dot) that JS snaps to the hovered day.
@@ -218,7 +223,7 @@ function cumulativeArea(days: ReportDay[], c: ReturnType<typeof resolveTheme>): 
   const bands = pts
     .map((p, i) => {
       const bx = Math.max(0, X(i) - bandW / 2);
-      const tip = `${p.date}: ${fmt(p.c)} tokens total${p.day > 0 ? `, +${fmt(p.day)} that day` : ""}`;
+      const tip = L.report.runningTip(p.date, L.fmt(p.c), p.day > 0 ? L.fmt(p.day) : "");
       return `<rect class="band" data-cx="${X(i).toFixed(1)}" data-cy="${Y(p.c).toFixed(1)}" x="${bx.toFixed(1)}" y="${padT}" width="${bandW.toFixed(1)}" height="${(plot).toFixed(1)}" fill="transparent" pointer-events="all"><title>${tip}</title></rect>`;
     })
     .join("");
@@ -229,7 +234,7 @@ function cumulativeArea(days: ReportDay[], c: ReturnType<typeof resolveTheme>): 
 // Which models ran when: one row per model, one column per week, shaded by the
 // model's share of that week. Needs per-day model counts, which older clients
 // do not send.
-function modelEras(days: ReportDay[], c: ReturnType<typeof resolveTheme>): string {
+function modelEras(L: Strings, days: ReportDay[], c: ReturnType<typeof resolveTheme>): string {
   const withModels = days.filter((d) => d.models && d.tokens > 0);
   if (withModels.length < 8) return "";
   const last = days[days.length - 1].date;
@@ -258,26 +263,26 @@ function modelEras(days: ReportDay[], c: ReturnType<typeof resolveTheme>): strin
     const cells = shown.map((w) => {
       const share = w.total ? (w.by[m] ?? 0) / w.total : 0;
       const fill = share < 0.005 ? empty : ramp(c, Math.sqrt(share));
-      const tip = share ? ` data-tip="${esc(m)}, week of ${shortDate(w.date)}: ${sharePercent(w.by[m], w.total).replace("<", "under ")} of tokens (${fmt(w.by[m])})"` : "";
+      const tip = share ? ` data-tip="${esc(L.report.eraTip(m, L.shortDate(w.date), sharePercent(w.by[m], w.total), L.fmt(w.by[m])))}"` : "";
       return `<i style="background:${fill}"${tip}></i>`;
     }).join("");
     return `<div class="era"><span title="${esc(m)}">${esc(m)}</span><div style="grid-template-columns:repeat(${shown.length},minmax(0,1fr))">${cells}</div></div>`;
   }).join("");
   let prev = "", lastCol = -9;
   const axis = shown.map((w, i) => {
-    const name = monthName(w.date);
+    const name = L.monthName(w.date);
     if (name === prev) return "";
     prev = name;
     if (i - lastCol < Math.max(4, shown.length / 7)) return "";
     lastCol = i;
     return `<b style="grid-column:${i + 1}/span 4">${name}</b>`;
   }).join("");
-  return `<section><h2>Model eras</h2><p class="lead">Each row is a model, each column a week. A stronger color means a larger share of that week's tokens.</p>
+  return `<section><h2>${L.report.eras}</h2><p class="lead">${L.report.erasLead}</p>
     <div class="eras">${rows}<div class="era axis"><span></span><div style="grid-template-columns:repeat(${shown.length},minmax(0,1fr))">${axis}</div></div></div></section>`;
 }
 
-function weekdayBars(days: ReportDay[], c: ReturnType<typeof resolveTheme>): string {
-  const names = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
+function weekdayBars(L: Strings, days: ReportDay[], c: ReturnType<typeof resolveTheme>): string {
+  const names = L.report.weekdays;
   const sum = names.map(() => 0), active = names.map(() => 0);
   for (const d of days) {
     const i = (weekday(d.date) + 6) % 7;
@@ -286,16 +291,16 @@ function weekdayBars(days: ReportDay[], c: ReturnType<typeof resolveTheme>): str
   }
   const avg = sum.map((v, i) => (active[i] ? v / active[i] : 0));
   const max = Math.max(1, ...avg);
-  return `<div class="week">${names.map((n, i) => `<div data-tip="${n}: ${fmt(avg[i])} tokens per active day, ${active[i]} active days"><em>${avg[i] ? fmt(avg[i]) : ""}</em><i style="height:${((avg[i] / max) * 150).toFixed(0)}px;background:${avg[i] === max ? c.scale[2] : mix(c.bg, c.scale[2], 0.45)}"></i><span>${n}</span></div>`).join("")}</div>`;
+  return `<div class="week">${names.map((n, i) => `<div data-tip="${L.report.weekdayTip(n, L.fmt(avg[i]), active[i])}"><em>${avg[i] ? L.fmt(avg[i]) : ""}</em><i style="height:${((avg[i] / max) * 150).toFixed(0)}px;background:${avg[i] === max ? c.scale[2] : mix(c.bg, c.scale[2], 0.45)}"></i><span>${n}</span></div>`).join("")}</div>`;
 }
 
-function modelBars(v: View): string {
+function modelBars(L: Strings, v: View): string {
   if (!v.byModel) return "";
   const items = Object.entries(v.byModel).filter((m) => m[1] > 0).sort((a, b) => b[1] - a[1]).slice(0, 10);
   if (!items.length) return "";
   const top = items[0][1];
-  return `<section><h2>Models</h2><div class="models">${items.map(([m, n]) =>
-    `<div class="model" data-tip="${esc(m)}: ${n.toLocaleString("en-US")} tokens"><span>${esc(m)}</span><div><i style="width:${Math.max(0.4, (n / top) * 100).toFixed(1)}%"></i></div><b>${fmt(n)}</b><em>${esc(sharePercent(n, v.tokens || 1))}</em></div>`).join("")}</div></section>`;
+  return `<section><h2>${L.report.models}</h2><div class="models">${items.map(([m, n]) =>
+    `<div class="model" data-tip="${esc(L.report.modelTip(m, n.toLocaleString("en-US")))}"><span>${esc(m)}</span><div><i style="width:${Math.max(0.4, (n / top) * 100).toFixed(1)}%"></i></div><b>${L.fmt(n)}</b><em>${esc(sharePercent(n, v.tokens || 1))}</em></div>`).join("")}</div></section>`;
 }
 
 function pixelSprite(t: Tier, c: ReturnType<typeof resolveTheme>, px: number): string {
@@ -307,27 +312,22 @@ function pixelSprite(t: Tier, c: ReturnType<typeof resolveTheme>, px: number): s
   return `<svg viewBox="0 0 8 8" width="${8 * px}" height="${8 * px}" shape-rendering="crispEdges" aria-hidden="true">${out}</svg>`;
 }
 
-function rankSection(tokens: number, c: ReturnType<typeof resolveTheme>): string {
-  const { idx, tier, next } = rankFor(tokens);
+function rankSection(L: Strings, tokens: number, c: ReturnType<typeof resolveTheme>): string {
+  const { idx, tier, next } = rankFor(tokens), R = L.report;
   const line = next
-    ? `${fmt(next.min - tokens)} more tokens to reach ${next.title}.`
-    : `The top rank, unlocked at ${fmt(tier.min)} tokens.`;
-  return `<section><h2>Rank: ${tier.title}</h2><p class="lead">${line}</p><ol class="ladder">${TIERS.map((t, i) =>
-    `<li class="${i === idx ? "cur" : i < idx ? "done" : ""}"${i === idx ? ' aria-current="true"' : ""}>${pixelSprite(t, c, 5)}<b>${t.title}</b><span>${i ? fmt(t.min) : "0"}</span></li>`).join("")}</ol></section>`;
+    ? R.next(L.fmt(next.min - tokens), L.ranks[idx + 1])
+    : R.top(L.fmt(tier.min));
+  return `<section><h2>${R.rank(L.ranks[idx])}</h2><p class="lead">${line}</p><ol class="ladder">${TIERS.map((t, i) =>
+    `<li class="${i === idx ? "cur" : i < idx ? "done" : ""}"${i === idx ? ' aria-current="true"' : ""}>${pixelSprite(t, c, 5)}<b>${L.ranks[i]}</b><span>${i ? L.fmt(t.min) : "0"}</span></li>`).join("")}</ol></section>`;
 }
 
-function periodsOf(d: ReportData, current: string, now?: Date): StudioPeriod[] {
+function periodsOf(L: Strings, d: ReportData, current: string, now?: Date): StudioPeriod[] {
   const years = [...new Set(d.days.filter((x) => x.tokens > 0).map((x) => x.date.slice(0, 4)))].sort().reverse();
   const offered = ["all", ...years, "90d", "30d", "7d"];
   if (!offered.includes(current)) offered.splice(1, 0, current); // reached by URL: "year", or a year without activity
   return offered.map((value) => {
     const v = viewOf(d, value, now);
-    const when = value === "all" ? "so far" : /^\d{4}$/.test(value) ? `in ${value}` : `in the ${v.label}`;
-    return {
-      value,
-      label: value === "all" ? "All time" : value === "year" ? "365 days" : /^\d{4}$/.test(value) ? value : `${value.replace("d", "")} days`,
-      text: `${fmt(v.tokens)} tokens of AI coding ${when}, ${v.activeDays} active day${v.activeDays === 1 ? "" : "s"}.`,
-    };
+    return { value, label: L.report.option(value), text: L.share.text(L.fmt(v.tokens), v) };
   });
 }
 
@@ -347,23 +347,23 @@ export function pageStyle(theme: string): string {
   return `${FONT_CSS}
   :root{color-scheme:${light ? "light" : "dark"};--bg:${c.bg};--fg:${c.text};--sub:${light ? mix(c.sub, c.text, 0.35) : c.sub};--raise:${c.empty};--line:${c.border};--accent:${accent};--on-accent:${lum(accent) > 140 ? "#14101c" : "#ffffff"};--hot:${c.scale[2]}}
   *{box-sizing:border-box}
-  body{margin:0;background:var(--bg);color:var(--fg);font:400 16px/1.55 'CM Text',system-ui,sans-serif;-webkit-font-smoothing:antialiased}
+  body{margin:0;background:var(--bg);color:var(--fg);font:400 16px/1.55 'CM Text','PingFang SC','Microsoft YaHei','Noto Sans SC',system-ui,sans-serif;-webkit-font-smoothing:antialiased}
   .wrap{max-width:1120px;margin:0 auto;padding:0 28px 72px}
   a{color:inherit} a:focus-visible,button:focus-visible,select:focus-visible,summary:focus-visible,input:focus-visible,input:focus-visible+span{outline:2px solid var(--accent);outline-offset:2px}
-  h1,h2,.num{font-family:'CM Display',system-ui,sans-serif;font-weight:800;letter-spacing:-.01em}
+  h1,h2,.num{font-family:'CM Display','PingFang SC','Microsoft YaHei','Noto Sans SC',system-ui,sans-serif;font-weight:800;letter-spacing:-.01em}
   h2{font-size:26px;line-height:1.2;margin:0 0 18px}
   .lead{color:var(--sub);margin:-10px 0 22px;max-width:65ch}
   section{margin-top:76px}
   header{display:flex;align-items:center;gap:24px;min-height:72px}
-  .mark{font:800 22px/1 'CM Display',system-ui,sans-serif;text-decoration:none;margin-right:auto;white-space:nowrap}
+  .mark{font:800 22px/1 'CM Display','PingFang SC','Microsoft YaHei','Noto Sans SC',system-ui,sans-serif;text-decoration:none;margin-right:auto;white-space:nowrap}
   .mark i{display:inline-block;width:.3em;height:.3em;margin:0 .09em .16em;background:var(--accent)}
-  .btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;min-height:44px;padding:0 18px;border:1px solid var(--line);background:transparent;color:var(--fg);font:600 15px/1 'CM Text',system-ui,sans-serif;text-decoration:none;white-space:nowrap;cursor:pointer;transition:border-color .15s,background .15s}
+  .btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;min-height:44px;padding:0 18px;border:1px solid var(--line);background:transparent;color:var(--fg);font:600 15px/1 'CM Text','PingFang SC','Microsoft YaHei','Noto Sans SC',system-ui,sans-serif;text-decoration:none;white-space:nowrap;cursor:pointer;transition:border-color .15s,background .15s}
   .btn:hover{border-color:var(--fg)} .btn:active{transform:translateY(1px)} .btn[hidden]{display:none}
   .btn.primary{background:var(--accent);border-color:var(--accent);color:var(--on-accent)}
   .btn svg{width:16px;height:16px;fill:currentColor}
   code,pre{font:500 13px/1.5 'CM Mono',ui-monospace,Menlo,monospace}
   pre{margin:0;padding:12px 14px;background:var(--bg);border:1px solid var(--line);overflow-x:auto;scrollbar-width:thin}
-  select{min-height:40px;background:var(--bg);color:var(--fg);border:1px solid var(--line);border-radius:0;padding:0 10px;font:500 15px 'CM Text',system-ui,sans-serif}
+  select{min-height:40px;background:var(--bg);color:var(--fg);border:1px solid var(--line);border-radius:0;padding:0 10px;font:500 15px 'CM Text','PingFang SC','Microsoft YaHei','Noto Sans SC',system-ui,sans-serif}
   footer{display:flex;flex-wrap:wrap;gap:8px 24px;margin-top:88px;padding-top:24px;border-top:1px solid var(--line);color:var(--sub);font-size:14px}
   @media(max-width:720px){.wrap{padding:0 18px 56px}section{margin-top:56px}h2{font-size:22px}}
   @media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}`;
@@ -371,19 +371,19 @@ export function pageStyle(theme: string): string {
 
 export const wordmark = (href = GITHUB) => `<a class="mark" href="${href}" aria-label="ccmap">cc<i></i>map</a>`;
 
-export function installBox(id = "cta-cmd"): string {
-  return `<div class="install"><code id="${id}">${INSTALL}</code><button onclick="copy('${id}',this)">Copy</button></div>`;
+export function installBox(L: Strings, id = "cta-cmd"): string {
+  return `<div class="install"><code id="${id}">${INSTALL}</code><button onclick="copy('${id}',this)">${L.js.copy}</button></div>`;
 }
 export const INSTALL_CSS = `.install{display:inline-flex;max-width:100%;border:1px solid var(--line);background:var(--bg)}
   .install code{padding:12px 16px;overflow-x:auto;white-space:nowrap}
-  .install button{border:0;border-left:1px solid var(--line);background:none;color:var(--accent);font:600 14px 'CM Text',system-ui,sans-serif;padding:0 16px;cursor:pointer}`;
+  .install button{border:0;border-left:1px solid var(--line);background:none;color:var(--accent);font:600 14px 'CM Text','PingFang SC','Microsoft YaHei','Noto Sans SC',system-ui,sans-serif;padding:0 16px;cursor:pointer}`;
 
 const REPORT_CSS = `${INSTALL_CSS}
   nav{display:flex;gap:20px;font-size:15px;font-weight:600}
   nav a{color:var(--sub);text-decoration:none;padding:6px 0;border-bottom:2px solid transparent;white-space:nowrap}
   nav a:hover{color:var(--fg)} nav a[aria-current]{color:var(--fg);border-color:var(--accent)}
   .hero{padding-top:36px}
-  .hero h1{font:600 18px/1.3 'CM Text',system-ui,sans-serif;margin:0 0 8px}
+  .hero h1{font:600 18px/1.3 'CM Text','PingFang SC','Microsoft YaHei','Noto Sans SC',system-ui,sans-serif;margin:0 0 8px}
   .total{display:flex;align-items:baseline;flex-wrap:wrap;gap:0 18px}
   .total .num{font-size:clamp(72px,15vw,168px);line-height:.95;letter-spacing:-.03em}
   .total span{font-size:22px;color:var(--sub)}
@@ -392,7 +392,7 @@ const REPORT_CSS = `${INSTALL_CSS}
   .city-bar{display:flex;align-items:center;justify-content:flex-end;gap:14px;margin:6px 10px 18px;font-size:14px;color:var(--sub)}
   .tw.cm-active{filter:brightness(1.35)}
   .facts{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:28px 24px;margin:12px 0 0}
-  .facts div{min-width:0} .facts dd{margin:0;font:800 28px/1.15 'CM Display',system-ui,sans-serif;letter-spacing:-.01em} .facts dt{color:var(--sub);font-size:14px;margin-top:4px}
+  .facts div{min-width:0} .facts dd{margin:0;font:800 28px/1.15 'CM Display','PingFang SC','Microsoft YaHei','Noto Sans SC',system-ui,sans-serif;letter-spacing:-.01em} .facts dt{color:var(--sub);font-size:14px;margin-top:4px}
   .facts div{display:flex;flex-direction:column-reverse;justify-content:flex-end}
   .scroll{overflow-x:auto;scrollbar-width:thin} .scroll svg{display:block;min-width:720px;width:100%;height:auto}
   .heat svg rect.cm-active{stroke:var(--fg);stroke-width:1.4px;paint-order:stroke}
@@ -400,7 +400,7 @@ const REPORT_CSS = `${INSTALL_CSS}
   .bar.cm-active{filter:brightness(1.25)}
   .arc{transition:stroke-width .12s ease} .arc.cm-active{stroke-width:38}
   .donut{display:flex;align-items:center;gap:28px;flex-wrap:wrap}
-  .donut svg text{font-family:'CM Display',system-ui,sans-serif}
+  .donut svg text{font-family:'CM Display','PingFang SC','Microsoft YaHei','Noto Sans SC',system-ui,sans-serif}
   .donut-legend,.legend{display:flex;flex-wrap:wrap;gap:8px 20px;font-size:14px;color:var(--sub)}
   .donut-legend{flex-direction:column}
   .donut-legend span,.legend span{display:flex;align-items:center;gap:8px}
@@ -432,11 +432,11 @@ const REPORT_CSS = `${INSTALL_CSS}
   .seg input{position:absolute;opacity:0} .seg span{display:flex;align-items:center;justify-content:center;min-height:44px;border:1px solid var(--line);font-size:15px;font-weight:600;cursor:pointer}
   .seg input:checked+span{background:var(--fg);border-color:var(--fg);color:var(--bg)}
   .pair{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px} .field{display:grid;gap:8px} .field select{width:100%}
-  .actions{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px} .actions .btn{padding:0 8px} .actions .btn[hidden]+.btn{grid-column:1/-1}
+  .actions{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px} .actions .btn{padding:0 8px} .actions .btn[hidden]+.btn:last-child,.actions #card-share:not([hidden])~#weibo{grid-column:1/-1}
   .snip{min-width:0}
   .ticks{position:relative;height:20px;margin-top:4px;font-size:13px;color:var(--sub)} .ticks span{position:absolute}
   .snip-h{display:flex;align-items:center;gap:12px;font-size:14px;color:var(--sub);margin-bottom:8px} .snip-h span{flex:1}
-  .snip-h button{border:0;background:none;color:var(--accent);font:600 14px 'CM Text',system-ui,sans-serif;cursor:pointer;padding:6px 0}
+  .snip-h button{border:0;background:none;color:var(--accent);font:600 14px 'CM Text','PingFang SC','Microsoft YaHei','Noto Sans SC',system-ui,sans-serif;cursor:pointer;padding:6px 0}
   .embed{margin-top:36px;border-top:1px solid var(--line);border-bottom:1px solid var(--line)} .embed summary{cursor:pointer;padding:18px 0;font-weight:600} .embed .snip{margin:20px 0}
   .ctl{display:flex;flex-wrap:wrap;gap:12px 22px;margin:8px 0 20px;font-size:14px} .ctl label{display:flex;align-items:center;gap:8px} .preview{display:block;max-width:100%}
   .cta{display:flex;flex-wrap:wrap;gap:24px 48px;align-items:center;justify-content:space-between;background:var(--raise);padding:36px}
@@ -455,19 +455,21 @@ export function renderReport(input: ReportData, opts: ReportOptions = {}): strin
   const d = cleanData(input, opts.now);
   const theme = opts.theme ?? DEFAULT_THEME;
   const c = resolveTheme(theme);
+  const lang = opts.lang ?? "en", L = STRINGS[lang], R = L.report;
   const user = d.user ?? "anon";
   const v = viewOf(d, opts.period, opts.now);
   const card = isCardStyle(opts.card) ? opts.card : DEFAULT_CARD;
   const palette = enginePalette(d.totals.bySource, c);
-  const periods = periodsOf(d, v.period, opts.now);
+  const periods = periodsOf(L, d, v.period, opts.now);
 
   // Query string for this page with some parameters swapped; defaults omitted.
-  const query = (o: { theme?: string; period?: string; card?: string; v?: string }) => {
+  const query = (o: { theme?: string; period?: string; card?: string; lang?: Lang; v?: string }) => {
     const q = new URLSearchParams();
     const t = o.theme ?? theme, p = o.period ?? v.period, k = o.card ?? card;
     if (k !== DEFAULT_CARD) q.set("card", k);
     if (t !== DEFAULT_THEME) q.set("theme", t);
     if (p !== "all") q.set("period", p);
+    if (o.lang) q.set("lang", o.lang);
     if (o.v) q.set("v", o.v);
     return q.size ? `?${q}` : "";
   };
@@ -479,29 +481,33 @@ export function renderReport(input: ReportData, opts: ReportOptions = {}): strin
       bySource: Object.fromEntries(ENGINES.map((e) => [e.key, x[e.key] ?? 0])),
       byModel: {}, sessions: { size: x.sessions ?? 0 },
     });
-  const heat = renderSVG(daysMap, { totalTokens: d.totals.tokens, totalCost: d.totals.cost, streak: d.totals.streak, unpricedTokens: d.totals.unpricedTokens }, { theme, weeks: 53, anim: "none", border: false, title: "" });
+  const heat = renderSVG(daysMap, { totalTokens: d.totals.tokens, totalCost: d.totals.cost, streak: d.totals.streak, unpricedTokens: d.totals.unpricedTokens }, { theme, lang, weeks: 53, anim: "none", border: false, title: "" });
 
   const longest = Math.max(v.streak, viewOf(d, "all", opts.now).longest); // stored days can be cut short
   const last = lastDayOf(d.days, opts.now);
   const month = calendar(d.days, addDays(last, -29), last);
   const facts: [string, string][] = [
-    [v.unpricedTokens ? "partial est. cost" : "est. cost at list prices", money(v.cost)],
-    ["current streak", `${v.streak} day${v.streak === 1 ? "" : "s"}`],
-    ["longest streak", `${longest} day${longest === 1 ? "" : "s"}`],
-    ["active days", String(v.activeDays)],
-    ["per active day", fmt(v.activeDays ? v.tokens / v.activeDays : 0)],
-    ...(v.peak ? [[`busiest day, ${shortDate(v.peak.date)}`, fmt(v.peak.tokens)] as [string, string]] : []),
-    ...(v.sessions ? [["sessions", v.sessions.toLocaleString("en-US")] as [string, string]] : []),
-    ...(v.change !== null ? [[`vs the ${v.days.length} days before`, `${v.change >= 0 ? "+" : "-"}${Math.abs(v.change).toFixed(0)}%`] as [string, string]] : []),
+    [v.unpricedTokens ? R.partialCost : R.cost, money(v.cost)],
+    [L.card.current, L.days(v.streak)],
+    [L.card.longest, L.days(longest)],
+    [L.card.active, String(v.activeDays)],
+    [R.perDay, L.fmt(v.activeDays ? v.tokens / v.activeDays : 0)],
+    ...(v.peak ? [[R.busiest(L.shortDate(v.peak.date)), L.fmt(v.peak.tokens)] as [string, string]] : []),
+    ...(v.sessions ? [[R.sessions, v.sessions.toLocaleString("en-US")] as [string, string]] : []),
+    ...(v.change !== null ? [[R.change(v.days.length), `${v.change >= 0 ? "+" : "-"}${Math.abs(v.change).toFixed(0)}%`] as [string, string]] : []),
   ];
 
   const pageUrl = `${opts.origin}/u/${encodeURIComponent(user)}`;
+  // A language the reader asked for stays in every link. One taken from the browser
+  // stays out of links within the site, and Chinese is named in links that leave
+  // it, because preview crawlers state no preference and would get English.
+  const inside = opts.langFixed ? lang : undefined, outside = lang === "en" ? inside : lang;
   // X and most chat apps need a raster image; the Node server rasterizes it.
-  const image = `${pageUrl}.png${query({ v: opts.cacheBust || CARD_REV })}`;
-  const title = `${user}: ${fmt(v.tokens)} tokens, ${v.label}`;
-  const desc = `${money(v.cost)} ${v.unpricedTokens ? "(partial est.)" : "(est.)"}, ${v.activeDays} active days, ${v.streak}-day streak. Coding activity across Claude, Codex, Grok and DeepSeek Harness, mapped by ccmap.`;
+  const image = `${pageUrl}.png${query({ lang: outside, v: opts.cacheBust || CARD_REV })}`;
+  const title = L.title(user, L.fmt(v.tokens), v);
+  const desc = R.desc(money(v.cost), v);
   const og = !opts.origin ? "" : `<meta property="og:type" content="website">
-<meta property="og:url" content="${esc(pageUrl + query({}))}">
+<meta property="og:url" content="${esc(pageUrl + query({ lang: outside }))}">
 <meta property="og:title" content="${esc(title)}">
 <meta property="og:description" content="${esc(desc)}">
 <meta property="og:image" content="${esc(image)}">
@@ -513,51 +519,51 @@ export function renderReport(input: ReportData, opts: ReportOptions = {}): strin
 <meta name="twitter:image" content="${esc(image)}">`;
 
   const other = COUNTERPART[theme];
-  const controls = !opts.share ? "" : `<nav aria-label="Period">${periods.map((p) => `<a href="${esc(query({ period: p.value }) || "?")}"${p.value === v.period ? ' aria-current="page"' : ""}>${p.label}</a>`).join("")}</nav>${
-    other ? `<a class="btn" href="${esc(query({ theme: other }) || "?")}">${parseInt(c.bg.slice(1, 3), 16) > 128 ? "Dark" : "Light"}</a>` : ""}`;
+  const controls = !opts.share ? "" : `<nav aria-label="${R.navPeriod}">${periods.map((p) => `<a href="${esc(query({ period: p.value, lang: inside }) || "?")}"${p.value === v.period ? ' aria-current="page"' : ""}>${p.label}</a>`).join("")}</nav>${
+    other ? `<a class="btn" href="${esc(query({ theme: other, lang: inside }) || "?")}">${parseInt(c.bg.slice(1, 3), 16) > 128 ? R.dark : R.light}</a>` : ""}<a class="btn" href="${esc(query({ lang: L.other.lang }))}" hreflang="${L.other.lang}" lang="${L.other.lang}">${L.other.label}</a>`;
 
-  return `<!doctype html><html lang="en"><head>
+  return `<!doctype html><html lang="${L.locale}"><head>
 <meta charset="utf-8"><link rel="icon" href="data:,"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>${esc(user)}, coding report by ccmap</title>
+<title>${esc(R.pageTitle(user))}</title>
 <meta name="description" content="${esc(desc)}">
 ${og}
 <style>${pageStyle(theme)}
 ${REPORT_CSS}</style></head><body><div class="wrap">
-  <header>${wordmark(opts.share ? "/" : GITHUB)}${controls}</header>
+  <header>${wordmark(opts.share ? (inside ? `/?lang=${inside}` : "/") : GITHUB)}${controls}</header>
   <main>
   <div class="hero">
     <h1>@${esc(user)}</h1>
-    <div class="total"><div class="num">${fmt(v.tokens)}</div><span>tokens, ${v.label}</span></div>
-    <div class="city" data-chart>${renderSkyline(d, { theme, period: v.period, now: opts.now })}</div>
+    <div class="total"><div class="num">${L.fmt(v.tokens)}</div><span>${R.total(L.period(v.period))}</span></div>
+    <div class="city" data-chart>${renderSkyline(d, { theme, lang, period: v.period, now: opts.now })}</div>
     <dl class="facts">${facts.map(([k, n]) => `<div><dt>${k}</dt><dd>${n}</dd></div>`).join("")}</dl>
-    ${v.unpricedTokens ? `<p class="lead" style="margin:20px 0 0">Cost estimate excludes ${fmt(v.unpricedTokens)} tokens with no known price.</p>` : ""}
+    ${v.unpricedTokens ? `<p class="lead" style="margin:20px 0 0">${R.unpriced(L.fmt(v.unpricedTokens))}</p>` : ""}
   </div>
 
-  ${opts.share ? studioSection({ theme: themeName(theme), style: card, period: v.period, periods, esc }) : ""}
+  ${opts.share ? studioSection({ theme: themeName(theme), style: card, period: v.period, periods, lang, L, esc }) : ""}
 
-  <section><h2>The past year, day by day</h2><div class="scroll heat" data-chart>${heat}</div>${opts.share ? embedSection() : ""}</section>
+  <section><h2>${R.year}</h2><div class="scroll heat" data-chart>${heat}</div>${opts.share ? embedSection(L) : ""}</section>
 
-  ${modelEras(calendar(d.days, v.from, v.to), c)}
-  ${modelBars(v)}
+  ${modelEras(L, calendar(d.days, v.from, v.to), c)}
+  ${modelBars(L, v)}
 
   <section class="two">
-    <div><h2>Last 30 days</h2><div data-chart>${dailyChart(month, palette)}</div></div>
-    <div><h2>${engineSplitLabel(v.bySource)}</h2><div data-chart>${donut(engineParts(v.bySource, palette), c)}</div></div>
+    <div><h2>${R.last30}</h2><div data-chart>${dailyChart(L, month, palette)}</div></div>
+    <div><h2>${engineSplitLabel(L, v.bySource)}</h2><div data-chart>${donut(L, engineParts(v.bySource, palette), c)}</div></div>
   </section>
 
   <section class="two">
-    <div><h2>Running total</h2><div data-chart>${cumulativeArea(v.days, c)}</div></div>
-    <div><h2>Average by weekday</h2>${weekdayBars(v.days, c)}</div>
+    <div><h2>${R.running}</h2><div data-chart>${cumulativeArea(L, v.days, c)}</div></div>
+    <div><h2>${R.weekday}</h2>${weekdayBars(L, v.days, c)}</div>
   </section>
 
-  ${rankSection(d.totals.tokens, c)}
+  ${rankSection(L, d.totals.tokens, c)}
 
-  ${opts.share ? `<section class="cta"><div><h2>Map your own</h2><p>Free and open source. Your logs stay on your machine; only daily token counts, costs, session counts and model names are uploaded, and only if you push.</p></div>${installBox()}</section>` : ""}
+  ${opts.share ? `<section class="cta"><div><h2>${R.ctaTitle}</h2><p>${R.cta}</p></div>${installBox(L)}</section>` : ""}
   </main>
   <div id="tip" class="tip" role="status"></div>
-  <footer><a href="${GITHUB}">GitHub</a><a href="https://www.npmjs.com/package/@tao-hpu/ccmap">npm</a>${opts.origin ? `<a href="${esc(pageUrl)}.svg">Badge</a>` : ""}<span>Costs are estimates from public list prices.</span></footer>
+  <footer><a href="${GITHUB}">GitHub</a><a href="https://www.npmjs.com/package/@tao-hpu/ccmap">npm</a>${opts.origin ? `<a href="${esc(pageUrl)}.svg">${R.badge}</a>` : ""}<span>${R.disclaimer}</span></footer>
 </div>
-<script>${opts.share ? `const BASE=${js(opts.origin || "https://YOUR-CCMAP-HOST")},USER=${js(user)};${SHARE_JS}` : ""}const CITY=${js(citySpec(d, { theme, period: v.period, now: opts.now }))};${CITY_JS}${TOOLTIP_JS}</script>
+<script>const T=${js(L.js)};${opts.share ? `const BASE=${js(opts.origin || "https://YOUR-CCMAP-HOST")},USER=${js(user)},LANG=${js(outside ?? "")},PNG=${!!opts.png};${SHARE_JS}` : ""}const CITY=${js(citySpec(d, { theme, lang, period: v.period, now: opts.now }))};${CITY_JS}${TOOLTIP_JS}</script>
 </body></html>`;
 }
 

@@ -1,6 +1,7 @@
 import { renderSVG } from "../../src/render.js";
 import { renderReport } from "../../src/report.js";
 import { isCardStyle, renderCard } from "../../src/cards.js";
+import { parseLang, preferredLang, type Lang } from "../../src/i18n.js";
 import { cardParams, renderHome, renderMissing, renderSampleCard } from "../../src/landing.js";
 import { MAX_DAYS, stored, type ReportData } from "../../src/stats.js";
 
@@ -120,7 +121,8 @@ const SVG_HEADERS = {
   "cache-control": "public, max-age=300",
   "access-control-allow-origin": "*",
 };
-const HTML_HEADERS = { "content-type": "text/html; charset=utf-8", "cache-control": "public, max-age=300" };
+// Private: pages differ by Accept-Language, which shared caches may ignore.
+const HTML_HEADERS = { "content-type": "text/html; charset=utf-8", "cache-control": "private, max-age=300", vary: "Accept-Language" };
 
 async function handleBadge(user: string, url: URL, env: Env): Promise<Response> {
   if (!USER_RE.test(user)) return new Response("bad user", { status: 400 });
@@ -146,15 +148,18 @@ async function handleBadge(user: string, url: URL, env: Env): Promise<Response> 
   return new Response(svg, { headers: SVG_HEADERS });
 }
 
-async function handleReport(user: string, url: URL, env: Env): Promise<Response> {
+const langFixed = (url: URL) => !!parseLang(url.searchParams.get("lang"));
+const langOf = (req: Request, url: URL) => parseLang(url.searchParams.get("lang")) ?? preferredLang(req.headers.get("accept-language"));
+
+async function handleReport(user: string, url: URL, env: Env, lang: Lang): Promise<Response> {
   if (!USER_RE.test(user)) return new Response("bad user", { status: 400 });
   const raw = await env.USERS.get(`user:${user}`);
-  if (!raw) return new Response(renderMissing(user), { status: 404, headers: { ...HTML_HEADERS, "cache-control": "no-store" } });
+  if (!raw) return new Response(renderMissing(user, lang, langFixed(url)), { status: 404, headers: { ...HTML_HEADERS, "cache-control": "no-store" } });
   const p = stored(raw, user);
   const q = url.searchParams;
   const html = renderReport(
     { user, totals: p.totals, byModel: p.byModel, days: p.days },
-    { theme: q.get("theme") || undefined, period: q.get("period") || undefined, card: q.get("card") || undefined, origin: url.origin, share: true, cacheBust: q.get("v") || undefined }
+    { theme: q.get("theme") || undefined, period: q.get("period") || undefined, card: q.get("card") || undefined, origin: url.origin, share: true, cacheBust: q.get("v") || undefined, lang, langFixed: langFixed(url) }
   );
   return new Response(html, { headers: HTML_HEADERS });
 }
@@ -172,9 +177,9 @@ export default {
 
     // HTML report: /u/<user> or /u/<user>.html
     const h = path.match(/^\/u\/([^/]+?)(?:\.html)?$/);
-    if (req.method === "GET" && h) return handleReport(decodeURIComponent(h[1]), url, env);
+    if (req.method === "GET" && h) return handleReport(decodeURIComponent(h[1]), url, env, langOf(req, url));
 
-    if (req.method === "GET" && path === "/") return new Response(renderHome(url.origin, false), { headers: HTML_HEADERS });
+    if (req.method === "GET" && path === "/") return new Response(renderHome(url.origin, false, langOf(req, url), langFixed(url)), { headers: HTML_HEADERS });
     if (req.method === "GET" && path === "/sample.svg") return new Response(renderSampleCard(url.searchParams, url.origin), { headers: SVG_HEADERS });
     return new Response("not found", { status: 404 });
   },

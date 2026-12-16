@@ -1,9 +1,10 @@
 import { SOURCES } from "./sources.js";
 import { mix, ramp, resolveTheme, type Theme } from "./render.js";
 import { qrMatrix } from "./qr.js";
+import { STRINGS, type Lang, type Strings } from "./i18n.js";
 import { escapeXml, fitSize, text, textMask, textWidth } from "./text.js";
 import {
-  ENGINE_LABELS, addDays, calendar, cleanData, daysBetween, fmt, leveler, money, rankFor, shortDate, viewOf, weekday,
+  ENGINE_LABELS, addDays, calendar, cleanData, daysBetween, leveler, money, rankFor, viewOf, weekday,
   type ReportData, type ReportDay, type View,
 } from "./stats.js";
 
@@ -22,6 +23,7 @@ export interface CardOptions {
   shape?: CardShape;
   theme?: string;
   period?: string;
+  lang?: Lang;
   origin?: string;
   weeks?: number; // skyline window; default adapts to how much history there is
   published?: boolean; // false: no report page exists, so link to the site itself
@@ -39,6 +41,7 @@ interface Ctx {
   url: string; // without scheme, for print
   href: string; // what the QR code opens
   opts: CardOptions;
+  L: Strings;
   tips?: boolean; // add hover titles (report page only)
   wide: boolean;
   dark: boolean;
@@ -99,20 +102,17 @@ function figures(x: number, y: number, gap: number, size: number, items: [string
   return out;
 }
 
-const costLabel = (v: View) => (v.unpricedTokens ? "partial est. cost" : "est. cost");
-const plural = (n: number, s: string) => `${n} ${s}${n === 1 ? "" : "s"}`;
-
-function coreFigures(v: View): [string, string][] {
+function coreFigures({ v, L }: Ctx): [string, string][] {
   return [
-    [money(v.cost), costLabel(v)],
-    v.period === "all" ? [plural(v.streak, "day"), "current streak"] : [plural(v.longest, "day"), "longest streak"],
-    [String(v.activeDays), "active days"],
+    [money(v.cost), v.unpricedTokens ? L.card.partialCost : L.card.cost],
+    streakFigure(v, L),
+    [String(v.activeDays), L.card.active],
   ];
 }
+const streakFigure = (v: View, L: Strings): [string, string] =>
+  v.period === "all" ? [L.days(v.streak), L.card.current] : [L.days(v.longest), L.card.longest];
 
-function heading(v: View): string {
-  return v.period === "all" ? "tokens" : `tokens, ${v.label}`;
-}
+const heading = ({ v, L }: Ctx): string => (v.period === "all" ? L.card.tokens : L.card.tokens + L.card.sep + L.period(v.period));
 
 // ---- skyline --------------------------------------------------------------
 // One tower per day, weeks running left to right. Height and colour both follow
@@ -205,7 +205,7 @@ function skyline(k: Ctx, plan: Plan): string {
       poly([pt(a[0], b[1]), pt(b[0], b[1]), pt(b[0], b[1], h), pt(a[0], b[1], h)], `url(#f${id})`) +
       poly([pt(b[0], b[1]), pt(b[0], a[1]), pt(b[0], a[1], h), pt(b[0], b[1], h)], `url(#s${id})`) +
       poly([pt(a[0], a[1], h), pt(b[0], a[1], h), pt(b[0], b[1], h), pt(a[0], b[1], h)], veil(towerColors(c, dark, s)[0]));
-    towers += k.tips ? `<g class="tw"><title>${shortDate(day.date)}, ${day.date.slice(0, 4)}: ${fmt(day.tokens)} tokens, ${money(day.cost)}${day.unpricedTokens ? " (partial estimate)" : ""}</title>${g}</g>` : g;
+    towers += k.tips ? `<g class="tw"><title>${k.L.dayTip(k.L.longDate(day.date), k.L.fmt(day.tokens), money(day.cost), !!day.unpricedTokens)}</title>${g}</g>` : g;
     if (!dim && v.peak && day.date === v.peak.date) {
       const [x, y] = pt(w + 0.5, q + 0.5, h);
       peak = { x, y, day };
@@ -227,7 +227,7 @@ function skyline(k: Ctx, plan: Plan): string {
     const { x, y, day } = peak as { x: number; y: number; day: ReportDay };
     const size = k.wide ? 17 : 22;
     let ty = y - (k.wide ? 34 : 46);
-    const label = `${shortDate(day.date)}: ${fmt(day.tokens)}`;
+    const label = k.L.shortDate(day.date) + k.L.card.colon + k.L.fmt(day.tokens);
     const room = textWidth(label, { face: "monoBold", size }) + 14;
     // Label to the left of the pole, unless that runs into the headline.
     const flip = x + room < k.W - 30 && (x - room < 30 || (x - room < plan.clear[0] && ty - size * 1.5 < plan.clear[1]));
@@ -239,56 +239,57 @@ function skyline(k: Ctx, plan: Plan): string {
     callout =
       `<path d="M${P(x)} ${P(y - 4)}V${P(ty - size)}" stroke="${c.text}" stroke-width="1.5"/>` +
       text(tx, ty - size * 0.25, label, { face: "monoBold", size, fill: c.text, anchor }) +
-      text(tx, ty + size * 1.0, "busiest day", { size: size * 0.88, fill: c.sub, anchor });
+      text(tx, ty + size * 1.0, k.L.card.busiest, { size: size * 0.88, fill: c.sub, anchor });
   }
   return `<defs>${defs}</defs>${tiles}${towers}${callout}`;
 }
 
-function heatKey(x: number, y: number, cell: number, c: Theme, size: number): string {
-  const w = textWidth("less", { size });
+function heatKey(x: number, y: number, cell: number, k: Ctx, size: number): string {
+  const { c, L } = k;
+  const w = textWidth(L.card.less, { size });
   return (
-    text(x, y, "less", { size, fill: c.sub }) +
+    text(x, y, L.card.less, { size, fill: c.sub }) +
     c.scale.map((f, i) => `<rect x="${P(x + w + 10 + i * (cell + 4))}" y="${P(y - cell + 2)}" width="${cell}" height="${cell}" fill="${f}"/>`).join("") +
-    text(x + w + 14 + 4 * (cell + 4), y, "more", { size, fill: c.sub })
+    text(x + w + 14 + 4 * (cell + 4), y, L.card.more, { size, fill: c.sub })
   );
 }
 
 function skylineCard(k: Ctx): string {
   const { W, H, c, v, user, ink, wide } = k;
-  const { tier } = rankFor(k.d.totals.tokens);
+  const { idx, tier } = rankFor(k.d.totals.tokens), rank = k.L.ranks[idx];
   const glow = `<defs><radialGradient id="glow" cx="${wide ? 0.78 : 0.62}" cy="${wide ? 0.75 : 0.58}" r="0.62"><stop offset="0" stop-color="${c.scale[1]}" stop-opacity="${k.dark ? 0.34 : 0.14}"/><stop offset="1" stop-color="${c.scale[0]}" stop-opacity="0"/></radialGradient></defs><rect width="${W}" height="${H}" fill="url(#glow)"/>`;
-  const big = fmt(v.tokens);
+  const big = k.L.fmt(v.tokens);
   if (wide) {
     const size = fitSize(big, 160, 600, { face: "display" });
     const base = 106 + size * 0.687;
     const bw = textWidth(big, { face: "display", size });
     return (
       glow +
-      skyline(k, { x: 40, y: 322, width: 1120, tall: 330, slope: 0.18, depth: 0.62, clear: [64 + bw + textWidth(heading(v), { size: 24 }), base + 18], top: 84 }) +
+      skyline(k, { x: 40, y: 322, width: 1120, tall: 330, slope: 0.18, depth: 0.62, clear: [64 + bw + textWidth(heading(k), { size: 24 }), base + 18], top: 84 }) +
       text(52, 72, `@${user}`, { face: "monoBold", size: 24, fill: c.text }) +
       wordmark(W - 52, 74, 32, c, ink, "end") +
       text(46, base, big, { face: "display", size, fill: c.text }) +
-      text(46 + bw + 18, base, heading(v), { size: 24, fill: c.sub }) +
-      figures(52, 522, 44, 32, coreFigures(v), c) +
+      text(46 + bw + 18, base, heading(k), { size: 24, fill: c.sub }) +
+      figures(52, 522, 44, 32, coreFigures(k), c) +
       sprite(tier.sprite, 52, 572, 3, c, ink) +
-      text(86, 592, tier.title, { face: "monoBold", size: 18, fill: c.text }) +
-      text(86 + textWidth(tier.title, { face: "monoBold", size: 18 }) + 24, 592, k.url, { size: 18, fill: c.sub }) +
-      heatKey(W - 208, 604, 14, c, 15)
+      text(86, 592, rank, { face: "monoBold", size: 18, fill: c.text }) +
+      text(86 + textWidth(rank, { face: "monoBold", size: 18 }) + 24, 592, k.url, { size: 18, fill: c.sub }) +
+      heatKey(W - 208, 604, 14, k, 15)
     );
   }
   const size = fitSize(big, 270, W - 140, { face: "display" });
   return (
     glow +
-    skyline(k, { x: 44, y: 620, width: 992, tall: 450, slope: 0.42, depth: 0.95, clear: [72 + textWidth(heading(v), { size: 34 }) + 20, 172 + size * 0.687 + 76], top: 130 }) +
+    skyline(k, { x: 44, y: 620, width: 992, tall: 450, slope: 0.42, depth: 0.95, clear: [72 + textWidth(heading(k), { size: 34 }) + 20, 172 + size * 0.687 + 76], top: 130 }) +
     text(72, 104, `@${user}`, { face: "monoBold", size: 32, fit: 660, fill: c.text }) +
     wordmark(W - 72, 106, 42, c, ink, "end") +
     text(62, 172 + size * 0.687, big, { face: "display", size, fill: c.text }) +
-    text(72, 172 + size * 0.687 + 54, heading(v), { size: 34, fill: c.sub }) +
-    figures(72, 1172, 56, 46, coreFigures(v), c) +
+    text(72, 172 + size * 0.687 + 54, heading(k), { size: 34, fill: c.sub }) +
+    figures(72, 1172, 56, 46, coreFigures(k), c) +
     sprite(tier.sprite, 72, 1282, 8, c, ink) +
-    text(160, 1312, tier.title, { face: "monoBold", size: 30, fill: c.text }) +
+    text(160, 1312, rank, { face: "monoBold", size: 30, fill: c.text }) +
     text(160, 1346, k.url, { size: fitSize(k.url, 24, 640), fill: c.sub }) +
-    heatKey(72, 1398, 18, c, 20) +
+    heatKey(72, 1398, 18, k, 20) +
     qr(k.href, W - 72 - 164, 1234, 164)
   );
 }
@@ -346,17 +347,17 @@ function mosaicField(k: Ctx, lines: string[], rows: number, top: number, height:
 
 function mosaicCard(k: Ctx): string {
   const { W, c, v, user, ink } = k;
-  const { tier } = rankFor(k.d.totals.tokens);
-  const big = fmt(v.tokens);
+  const { idx, tier } = rankFor(k.d.totals.tokens), rank = k.L.ranks[idx];
+  const big = k.L.fmt(v.tokens);
   if (k.wide)
     return (
       mosaicField(k, [big], 20, 0, 450, 4) +
       `<rect y="450" width="${W}" height="180" fill="${c.bg}"/>` +
       text(52, 512, `@${user}`, { face: "display", size: 34, fit: 490, fill: c.text }) +
-      text(52, 548, `${big} ${heading(v)}`, { size: 22, fill: c.sub }) +
+      text(52, 548, `${big} ${heading(k)}`, { size: 22, fill: c.sub }) +
       text(52, 592, k.url, { size: 18, fit: 490, fill: c.sub }) +
-      figures(W - 52 - 560, 516, 40, 30, coreFigures(v), c) +
-      heatKey(W - 52 - 560, 592, 14, c, 15) +
+      figures(W - 52 - 560, 516, 40, 30, coreFigures(k), c) +
+      heatKey(W - 52 - 560, 592, 14, k, 15) +
       wordmark(W - 52, 594, 28, c, ink, "end")
     );
   // Split "72.5B" over two lines so the digits fill the tall format.
@@ -366,12 +367,12 @@ function mosaicCard(k: Ctx): string {
     mosaicField(k, lines, 22, 0, 1060, 4) +
     `<rect y="1060" width="${W}" height="380" fill="${c.bg}"/>` +
     text(72, 1140, `@${user}`, { face: "display", size: 54, fit: 600, fill: c.text }) +
-    text(72, 1186, `${big} ${heading(v)}`, { size: 30, fill: c.sub }) +
+    text(72, 1186, `${big} ${heading(k)}`, { size: 30, fill: c.sub }) +
     wordmark(W - 72, 1140, 42, c, ink, "end") +
-    figures(72, 1274, 48, 40, coreFigures(v), c) +
+    figures(72, 1274, 48, 40, coreFigures(k), c) +
     sprite(tier.sprite, 72, 1352, 5, c, ink) +
-    text(126, 1382, tier.title, { face: "monoBold", size: 24, fill: c.text }) +
-    heatKey(72 + 440, 1382, 18, c, 20) +
+    text(126, 1382, rank, { face: "monoBold", size: 24, fill: c.text }) +
+    heatKey(72 + 440, 1382, 18, k, 20) +
     qr(k.href, W - 72 - 164, 1216, 164)
   );
 }
@@ -380,18 +381,18 @@ function mosaicCard(k: Ctx): string {
 
 const PAPER = "#f8f7f3", INK = "#1a1820", FADED = "#66626e";
 
-function receiptItems(v: View, max: number): [string, number][] {
+function receiptItems({ v, L }: Ctx, max: number): [string, number][] {
   const rows: [string, number][] = v.byModel
     ? Object.entries(v.byModel)
     : SOURCES.map((s) => [ENGINE_LABELS[s], v.bySource[s]]);
   const sorted = rows.filter((r) => r[1] > 0).sort((a, b) => b[1] - a[1]);
   if (sorted.length <= max) return sorted;
   const rest = sorted.slice(max - 1);
-  return [...sorted.slice(0, max - 1), [`${rest.length} more models`, rest.reduce((s, r) => s + r[1], 0)]];
+  return [...sorted.slice(0, max - 1), [L.card.moreModels(rest.length), rest.reduce((s, r) => s + r[1], 0)]];
 }
 
 function receiptPaper(k: Ctx, w: number, h: number, opts: { size: number; items: number; qr: boolean }): string {
-  const { v, d, user } = k;
+  const { v, d, user, L } = k;
   const s = opts.size, m = s * 1.9, line = s * 1.62;
   const tooth = w / Math.round(w / (s * 0.95));
   let edge = "M0 0";
@@ -406,34 +407,34 @@ function receiptPaper(k: Ctx, w: number, h: number, opts: { size: number; items:
   };
   const rule = () => `<path d="M${P(m)} ${P(y - s * 0.35)}H${P(w - m)}" stroke="${INK}" stroke-width="${P(s * 0.09)}" stroke-dasharray="${P(s * 0.45)} ${P(s * 0.3)}"/>`;
   let out = `<path d="${edge}Z" fill="${PAPER}" stroke="${mix(PAPER, INK, 0.16)}" stroke-width="1.5"/>`;
-  out += mid("TOKEN RECEIPT", { face: "display", size: fitSize("TOKEN RECEIPT", s * 2.1, w - m * 2, { face: "display" }) });
+  out += mid(L.card.receipt, { face: "display", size: fitSize(L.card.receipt, s * 2.1, w - m * 2, { face: "display" }) });
   y += line * 1.15;
   out += mid(`@${user}`, { face: "monoBold", fit: w - m * 2 });
   y += line;
-  const span = `${v.from} to ${v.to}`;
+  const span = `${v.from} ${L.card.to} ${v.to}`;
   out += mid(span, { fill: FADED, size: s * 0.92 });
   y += line * 1.1;
   out += rule();
   y += line;
-  for (const [name, n] of receiptItems(v, opts.items)) {
-    out += row(name, fmt(n));
+  for (const [name, n] of receiptItems(k, opts.items)) {
+    out += row(name, k.L.fmt(n));
     y += line;
   }
   out += rule();
   y += line;
-  out += row("Tokens", fmt(v.tokens));
+  out += row(L.card.rowTokens, k.L.fmt(v.tokens));
   y += line;
-  out += row("Active days", String(v.activeDays));
+  out += row(L.card.rowActive, String(v.activeDays));
   y += line;
   if (v.sessions) {
-    out += row("Sessions", v.sessions.toLocaleString("en-US"));
+    out += row(L.card.rowSessions, v.sessions.toLocaleString("en-US"));
     y += line;
   }
   y += s * 1.7;
   const total = money(v.cost), ts = fitSize(total, s * 2.5, w * 0.56, { face: "display" });
-  out += text(m, y, v.unpricedTokens ? "PARTIAL EST." : "EST. TOTAL", { face: "monoBold", size: s, fill: INK }) + text(w - m, y, total, { face: "display", size: ts, fill: INK, anchor: "end" });
+  out += text(m, y, v.unpricedTokens ? L.card.partialTotal : L.card.total, { face: "monoBold", size: s, fill: INK }) + text(w - m, y, total, { face: "display", size: ts, fill: INK, anchor: "end" });
   y += line * 0.95;
-  out += text(w - m, y, "at API list prices", { size: s * 0.86, fill: FADED, anchor: "end" });
+  out += text(w - m, y, L.card.atList, { size: s * 0.86, fill: FADED, anchor: "end" });
   y += line * 0.9;
   // Barcode: one bar per day, the latest on the right, width by activity.
   const foot = h - s * 1.5;
@@ -450,15 +451,15 @@ function receiptPaper(k: Ctx, w: number, h: number, opts: { size: number; items:
   });
   out += `<path d="${code}" fill="${INK}"/>`;
   if (opts.qr) {
-    out += text(m, foot, "last 60 days", { size: s * 0.86, fill: FADED });
+    out += text(m, foot, L.card.last60, { size: s * 0.86, fill: FADED });
     out += qr(k.href, w - m - s * 8.2, foot - s * 8.2, Math.round(s * 8.4), PAPER);
-  } else out += text(w / 2, foot, "last 60 days, one bar per day", { size: s * 0.86, fill: FADED, anchor: "middle" });
+  } else out += text(w / 2, foot, L.card.last60bars, { size: s * 0.86, fill: FADED, anchor: "middle" });
   return out;
 }
 
 function receiptCard(k: Ctx): string {
   const { W, H, c, v, ink, wide } = k;
-  const { tier } = rankFor(k.d.totals.tokens);
+  const { idx, tier } = rankFor(k.d.totals.tokens), rank = k.L.ranks[idx];
   // Backdrop: thermal bands, the theme ramp laid out as a wall of heat.
   const n = wide ? 24 : 30;
   let bands = "";
@@ -477,10 +478,10 @@ function receiptCard(k: Ctx): string {
       bands +
       text(56, 84, `@${k.user}`, { face: "monoBold", size: 24, fit: 480, fill: c.text }) +
       text(50, base, total, { face: "display", size, fill: c.text }) +
-      text(56, base + 62, v.unpricedTokens ? "partial est. at API list prices" : "est. at API list prices", { size: 24, fill: c.sub }) +
-      figures(56, base + 152, 48, 38, [[fmt(v.tokens), heading(v)], v.period === "all" ? [plural(v.streak, "day"), "current streak"] : [plural(v.longest, "day"), "longest streak"]], c) +
+      text(56, base + 62, v.unpricedTokens ? k.L.card.partialAtList : k.L.card.estAtList, { size: 24, fill: c.sub }) +
+      figures(56, base + 152, 48, 38, [[k.L.fmt(v.tokens), heading(k)], streakFigure(v, k.L)], c) +
       sprite(tier.sprite, 56, 518, 4, c, ink) +
-      text(100, 541, tier.title, { face: "monoBold", size: 20, fill: c.text }) +
+      text(100, 541, rank, { face: "monoBold", size: 20, fill: c.text }) +
       wordmark(56, 592, 28, c, ink) +
       text(196, 590, k.url, { size: 18, fit: 490, fill: c.sub }) +
       `<g transform="translate(744 34) rotate(3.2)">${receiptPaper(k, 384, 640, { size: 15.5, items: 7, qr: false })}</g>`
@@ -505,14 +506,14 @@ function context(input: ReportData, opts: CardOptions, W: number, H: number): Ct
   const href = opts.published === false ? host : `${host}/u/${encodeURIComponent(user)}`;
   const dark = luminance(c.bg) < 0.5;
   const ink = [...c.scale].sort((a, b) => Math.abs(luminance(b) - luminance(c.bg)) - Math.abs(luminance(a) - luminance(c.bg)))[0];
-  return { W, H, c, v, d, user, href, url: href.replace(/^https?:\/\//, ""), opts, wide: W > H, dark, ink };
+  return { W, H, c, v, d, user, href, url: href.replace(/^https?:\/\//, ""), opts, L: STRINGS[opts.lang ?? "en"], wide: W > H, dark, ink };
 }
 
 // The skyline on its own, with a tooltip per day, for the report page.
 export function renderSkyline(d: ReportData, opts: CardOptions = {}): string {
   const W = 1120, H = 430;
   const k = { ...context(d, opts, W, H), tips: true };
-  return `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="Daily tokens as a skyline, one tower per day">${skyline(k, { x: 6, y: 170, width: 1108, tall: 320, slope: 0.17, depth: 0.62, clear: [W, 56], top: 0 })}</svg>`;
+  return `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="${k.L.cityLabel}">${skyline(k, { x: 6, y: 170, width: 1108, tall: 320, slope: 0.17, depth: 0.62, clear: [W, 56], top: 0 })}</svg>`;
 }
 
 // Input for the turning version of the same city, see city.ts.
@@ -528,7 +529,7 @@ export function citySpec(d: ReportData, opts: CardOptions = {}) {
     steps: Array.from({ length: STEPS }, (_, i) => towerColors(c, dark, i + 1)),
     cells: days.map((x, i) => [Math.floor(i / 7), i % 7, x.tokens > 0 ? Math.max(0.01, +Math.sqrt(x.tokens / max).toFixed(3)) : 0, x.date < v.from ? 1 : 0]),
     peak: at < 0 ? null : [Math.floor(at / 7), at % 7],
-    label: v.peak ? `${shortDate(v.peak.date)}: ${fmt(v.peak.tokens)}` : "",
+    label: v.peak ? k.L.shortDate(v.peak.date) + k.L.card.colon + k.L.fmt(v.peak.tokens) : "",
   };
 }
 
@@ -538,6 +539,6 @@ export function renderCard(d: ReportData, opts: CardOptions = {}): string {
   const k = context(d, opts, W, H);
   const { c, v, user } = k;
   const body = style === "mosaic" ? mosaicCard(k) : style === "receipt" ? receiptCard(k) : skylineCard(k);
-  const title = `${user}: ${fmt(v.tokens)} tokens, ${money(v.cost)} ${v.unpricedTokens ? "(partial est.)" : "(est.)"}, ${v.label}`;
+  const title = k.L.cardTitle(user, k.L.fmt(v.tokens), money(v.cost), v);
   return `<svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${H}" viewBox="0 0 ${W} ${H}" role="img"><title>${escapeXml(title)}</title><rect width="${W}" height="${H}" fill="${c.bg}"/>${body}<rect x="1" y="1" width="${W - 2}" height="${H - 2}" fill="none" stroke="${c.border}" stroke-width="2"/></svg>`;
 }

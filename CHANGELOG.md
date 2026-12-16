@@ -13,6 +13,9 @@ package version (each release is tagged `vX.Y.Z` in git).
 - `ccmap card` saves a card locally as PNG or SVG. Nothing is uploaded.
 - `--period` for `scan`, `card` and `report`: `7d`, `30d`, `90d`, `year`, `all`
   or a calendar year. `scan --json` prints the numbers for scripts.
+- Chinese: cards, reports and the home page, with counts in 万 and 亿. Pages follow
+  the browser's language and have a switch, `?lang=` overrides it, and `card` and
+  `report` take `--lang en|zh`. Chinese reports can also post to Weibo.
 - Report page: the skyline is a 3D model. It turns by itself, can be dragged or
   turned with the arrow keys, and has a pause button. It starts paused when the
   system asks for reduced motion; without JavaScript the still image shows.

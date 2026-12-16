@@ -1,10 +1,12 @@
 import { display, mono, monoBold, type Face } from "./glyphs.js";
+import * as han from "./glyphs-han.js";
 
 // Text as vector outlines. The PNG rasterizer has no system fonts, so a <text>
 // element silently disappears whenever the host lacks the expected font file.
 // Outlines carry their own shapes: same result in a browser, in resvg, on a
 // Worker, and on a machine with no fonts at all.
-export const FACES = { display, mono, monoBold };
+const join = (a: Face, b: Face): Face => ({ g: { ...a.g, ...b.g }, k: a.k });
+export const FACES = { display: join(display, han.display), mono: join(mono, han.mono), monoBold: join(monoBold, han.monoBold) };
 export type FaceName = keyof typeof FACES;
 
 export interface TextOptions {
