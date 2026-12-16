@@ -37,6 +37,7 @@ package version (each release is tagged `vX.Y.Z` in git).
   without them the PNG had no text at all.
 - "Longest streak" counted active days without checking for gaps between them.
 - "Last 30 days" used the last 30 active days, not the last 30 calendar days.
+- DeepSeek Harness: v4 session logs are read. They were skipped with a warning.
 - Uploaded counts and dates are validated before they reach a page or a badge.
 
 ### Removed
