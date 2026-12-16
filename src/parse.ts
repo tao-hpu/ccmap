@@ -3,7 +3,7 @@ import { basename, join } from "node:path";
 import { homedir } from "node:os";
 import { createHash } from "node:crypto";
 import { costOf, DEEPSEEK_PRICE_REVISION, type Price } from "./pricing.js";
-import { SOURCES, emptyBySource, emptySrc, fromSrc, type DayStat, type Source } from "./sources.js";
+import { SOURCES, emptyBySource, emptySrc, fromSrc, type DayStat, type Source, type SourceStat } from "./sources.js";
 import { eachLineMatching } from "./lines.js";
 import { findDeepSeekSessions, readDeepSeekSession } from "./deepseek.js";
 import { loadRollup, saveRollup, mergeDays, dayStatToRecord, type DayRecord } from "./rollup.js";
