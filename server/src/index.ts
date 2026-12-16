@@ -1,5 +1,9 @@
-import { renderSVG } from "../../src/render.js";
+import { badgeParams, renderBadge } from "../../src/badge.js";
 import { renderReport } from "../../src/report.js";
+import { isCardStyle, renderCard } from "../../src/cards.js";
+import { parseLang, preferredLang, type Lang } from "../../src/i18n.js";
+import { cardParams, renderHome, renderMissing, renderSampleCard } from "../../src/landing.js";
+import { MAX_DAYS, stored } from "../../src/stats.js";
 
 export interface Env {
   USERS: KVNamespace;
@@ -29,6 +33,7 @@ interface PushDay {
   deepseek?: number;
   unpricedTokens?: number;
   sessions: number;
+  models?: Record<string, number>;
 }
 interface PushPayload {
   v: string;
@@ -46,23 +51,6 @@ function json(data: unknown, status = 200): Response {
     status,
     headers: { "content-type": "application/json" },
   });
-}
-
-// Build the Map shape renderSVG expects from a stored payload.
-function daysToMap(p: PushPayload): Map<string, any> {
-  const m = new Map<string, any>();
-  for (const d of p.days) {
-    m.set(d.date, {
-      date: d.date,
-      tokens: d.tokens,
-      cost: d.cost,
-      unpricedTokens: d.unpricedTokens,
-      bySource: { claude: d.claude, codex: d.codex, grok: d.grok ?? 0, deepseek: d.deepseek ?? 0 },
-      byModel: {},
-      sessions: new Set(),
-    });
-  }
-  return m;
 }
 
 // Claim a username. Stores sha256(key) under auth:<user>. Idempotent for the holder.
@@ -101,7 +89,7 @@ async function handlePush(req: Request, env: Env): Promise<Response> {
   if ((await sha256hex(bearer(req))) !== expected) return json({ error: "bad token" }, 401);
   if (!Array.isArray(p.days)) return json({ error: "missing days" }, 400);
   // store; cap days to keep value small
-  p.days = p.days.slice(-400);
+  p.days = p.days.slice(-MAX_DAYS);
   await env.USERS.put(`user:${p.user}`, JSON.stringify(p));
   return json({
     ok: true,
@@ -111,48 +99,42 @@ async function handlePush(req: Request, env: Env): Promise<Response> {
   });
 }
 
+const SVG_HEADERS = {
+  "content-type": "image/svg+xml; charset=utf-8",
+  "cache-control": "public, max-age=300",
+  "access-control-allow-origin": "*",
+};
+// Private: pages differ by Accept-Language, which shared caches may ignore.
+const HTML_HEADERS = { "content-type": "text/html; charset=utf-8", "cache-control": "private, max-age=300", vary: "Accept-Language" };
+
 async function handleBadge(user: string, url: URL, env: Env): Promise<Response> {
   if (!USER_RE.test(user)) return new Response("bad user", { status: 400 });
   const raw = await env.USERS.get(`user:${user}`);
   if (!raw) return new Response("not found", { status: 404 });
-  const p = JSON.parse(raw) as PushPayload;
+  const p = stored(raw, user);
+  if (isCardStyle(url.searchParams.get("card"))) {
+    const svg = renderCard({ user, totals: p.totals, byModel: p.byModel, days: p.days }, { ...cardParams(url.searchParams), origin: url.origin });
+    return new Response(svg, { headers: SVG_HEADERS });
+  }
 
-  const metric = (url.searchParams.get("metric") as "tokens" | "cost") || "tokens";
-  const theme = url.searchParams.get("theme") || "claude";
-  const weeks = Number(url.searchParams.get("weeks") || 26);
-  const hideBorder = url.searchParams.get("hide_border") === "true";
-  const anim = url.searchParams.get("anim") || "none";
-
-  const svg = renderSVG(
-    daysToMap(p),
-    { totalTokens: p.totals.tokens, totalCost: p.totals.cost, streak: p.totals.streak, unpricedTokens: p.totals.unpricedTokens },
-    { metric, theme, weeks, anim, border: !hideBorder, title: `${user} · coding heatmap` }
-  );
-  return new Response(svg, {
-    headers: {
-      "content-type": "image/svg+xml; charset=utf-8",
-      "cache-control": "public, max-age=300",
-      "access-control-allow-origin": "*",
-    },
-  });
+  const q = url.searchParams;
+  return new Response(renderBadge(p, badgeParams(q, { border: q.get("hide_border") !== "true", rounded: false })), { headers: SVG_HEADERS });
 }
 
-async function handleReport(user: string, url: URL, env: Env): Promise<Response> {
+const langFixed = (url: URL) => !!parseLang(url.searchParams.get("lang"));
+const langOf = (req: Request, url: URL) => parseLang(url.searchParams.get("lang")) ?? preferredLang(req.headers.get("accept-language"));
+
+async function handleReport(user: string, url: URL, env: Env, lang: Lang): Promise<Response> {
   if (!USER_RE.test(user)) return new Response("bad user", { status: 400 });
   const raw = await env.USERS.get(`user:${user}`);
-  if (!raw) return new Response("not found", { status: 404 });
-  const p = JSON.parse(raw) as PushPayload;
-  const theme = url.searchParams.get("theme") || "claude";
+  if (!raw) return new Response(renderMissing(user, lang, langFixed(url)), { status: 404, headers: { ...HTML_HEADERS, "cache-control": "no-store" } });
+  const p = stored(raw, user);
+  const q = url.searchParams;
   const html = renderReport(
     { user, totals: p.totals, byModel: p.byModel, days: p.days },
-    { theme, origin: url.origin, share: true }
+    { theme: q.get("theme") || undefined, period: q.get("period") || undefined, card: q.get("card") || undefined, origin: url.origin, share: true, cacheBust: q.get("v") || undefined, lang, langFixed: langFixed(url) }
   );
-  return new Response(html, {
-    headers: {
-      "content-type": "text/html; charset=utf-8",
-      "cache-control": "public, max-age=300",
-    },
-  });
+  return new Response(html, { headers: HTML_HEADERS });
 }
 
 export default {
@@ -168,14 +150,10 @@ export default {
 
     // HTML report: /u/<user> or /u/<user>.html
     const h = path.match(/^\/u\/([^/]+?)(?:\.html)?$/);
-    if (req.method === "GET" && h) return handleReport(decodeURIComponent(h[1]), url, env);
+    if (req.method === "GET" && h) return handleReport(decodeURIComponent(h[1]), url, env, langOf(req, url));
 
-    if (path === "/") {
-      return new Response(
-        "ccmap — coding heatmap for Claude Code + Codex + Grok\n\nGET /u/<user>.svg   badge\nPOST /api/push       push aggregates (Bearer PUSH_SECRET)\n",
-        { headers: { "content-type": "text/plain; charset=utf-8" } }
-      );
-    }
+    if (req.method === "GET" && path === "/") return new Response(renderHome(url.origin, false, langOf(req, url), langFixed(url)), { headers: HTML_HEADERS });
+    if (req.method === "GET" && path === "/sample.svg") return new Response(renderSampleCard(url.searchParams, url.origin), { headers: SVG_HEADERS });
     return new Response("not found", { status: 404 });
   },
 };

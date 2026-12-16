@@ -15,7 +15,7 @@ function setup(t: TestContext) {
   return { root, logs, options };
 }
 
-for (const version of [0, 1, 2, 3]) {
+for (const version of [0, 1, 2, 3, 4]) {
   test(`DeepSeek v${version} counts disjoint token buckets once in plain and compressed logs`, t => {
     const { logs, options } = setup(t);
     session(logs, [header(version, "a"), ...call()], "a", version);
@@ -105,7 +105,7 @@ test("highest generation and duplicate session copies are counted once", t => {
 test("unsupported generations and missing inherited cuts do not fall back or count inherited work", t => {
   const { logs, options } = setup(t);
   session(logs, [header(), ...call()]);
-  session(logs, [header(4), ...call()], "one", 4);
+  session(logs, [header(5), ...call()], "one", 5);
   session(logs, [header(3, "seed", { isSeeded: true }), ...call()], "seed", 3);
   const r = scan(options);
   assert.equal(r.totalTokens, 0);

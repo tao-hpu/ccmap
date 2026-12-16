@@ -6,6 +6,65 @@ package version (each release is tagged `vX.Y.Z` in git).
 
 ## [Unreleased]
 
+### Added
+
+- Share cards in three designs (`skyline`, `mosaic`, `receipt`), each wide
+  (1200×630) and portrait (1080×1440).
+- `ccmap card` saves a card locally as PNG or SVG. Nothing is uploaded.
+- `--period` for `scan`, `card` and `report`: `7d`, `30d`, `90d`, `year`, `all`
+  or a calendar year. `scan --json` prints the numbers for scripts.
+- Chinese: cards, reports and the home page, with counts in 万 and 亿. Pages follow
+  the browser's language and have a switch, `?lang=` overrides it, and `card` and
+  `report` take `--lang en|zh`. Chinese reports can also post to Weibo.
+- Report page: the skyline is a 3D model. It turns by itself, can be dragged or
+  turned with the arrow keys, and has a pause button. It starts paused when the
+  system asks for reduced motion; without JavaScript the still image shows.
+- Report page: share panel (download, copy, system share, post on X), period
+  switch, light/dark switch, and a chart of which models ran in which weeks.
+- `?card=`, `?shape=` and `?period=` on `/u/:user`, `.svg` and `.png`.
+- Chinese pages, cards and badges show costs in yuan, converted from US list prices
+  at a fixed rate (6.7, stated on the report and the receipt). English stays in USD.
+- Share cards say what ccmap is and invite the reader to make their own.
+- Badges: a city design (`style=city`), Chinese (`lang=zh`), and `--style` and
+  `--lang` on `ccmap render`.
+- Home page with sample cards, and a page for names that have no report yet.
+- Themes `thermal` and `thermal-light`.
+- Two ranks above Singularity: Event Horizon (32B tokens) and Big Bang (128B).
+
+### Changed
+
+- Reports and share cards use the `thermal` theme unless another is set. Badges
+  keep `claude` as their default, except as noted below. Earlier versions saved `claude` in every config
+  file, so for reports and cards a saved `claude` counts as not set; pass
+  `--theme claude` to get it.
+- Rank icons are drawn as blocks of cubes instead of flat pixels, on reports and
+  share cards. On a report the current rank makes one turn when it comes into view
+  (not with reduced motion) and can be dragged.
+- The rank moved to the top of reports and share cards.
+- Badge links that name a `style` or `lang` default to the `thermal` theme. Links
+  without either keep `claude`.
+- The Node server answers `HEAD` requests, and sends `no-store` on localhost.
+- Servers keep 1,500 days per user, up from 400, so past calendar years stay whole.
+- `push` uploads token counts per model per day. Before, model counts were
+  uploaded as a total only. Cards for a period need this.
+- Badges have a new header: total, cost and streak on the left, name on the right.
+  Text is drawn as outlines, so it looks the same everywhere. Heatmap badges are
+  13 px taller; existing URLs and themes still work. `metric=cost` leads with the cost.
+- Animated badges stay still when the system asks for reduced motion.
+
+### Fixed
+
+- Share images no longer depend on fonts installed on the server. On a host
+  without them the PNG had no text at all.
+- "Longest streak" counted active days without checking for gaps between them.
+- "Last 30 days" used the last 30 active days, not the last 30 calendar days.
+- DeepSeek Harness: v4 session logs are read. They were skipped with a warning.
+- Uploaded counts and dates are validated before they reach a page or a badge.
+
+### Removed
+
+- The "words written" comparison. Most tokens are cache reads, not output.
+
 ## [0.4.6] — 2026-12-14
 
 ### Changed

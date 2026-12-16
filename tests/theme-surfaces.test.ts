@@ -44,6 +44,7 @@ function runCustomizer(theme: string, border: boolean, rounded: boolean): Map<st
   assert.ok(customizerEnd >= "\nbuild();".length);
   const customizer = script.slice(0, customizerEnd);
   const elements = new Map<string, FakeElement>([
+    ["b", element("heatmap")],
     ["t", element("claude")],
     ["a", element("none")],
     ["m", element("tokens")],

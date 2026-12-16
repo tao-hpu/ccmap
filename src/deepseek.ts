@@ -81,7 +81,7 @@ export function findDeepSeekSessions(dir: string, warnings: string[]): DeepSeekS
     if (!logs.length) return;
     const latest = Math.max(...logs.map(log => log.version));
     const selected = logs.filter(log => log.version === latest);
-    if (latest > 3) warnings.push(`DeepSeek: unsupported session format v${latest} in ${path}`);
+    if (latest > 4) warnings.push(`DeepSeek: unsupported session format v${latest} in ${path}`);
     else if (selected.length !== 1) warnings.push(`DeepSeek: conflicting session log encodings in ${path}`);
     else out.push(selected[0]);
   };

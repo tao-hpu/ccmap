@@ -136,7 +136,7 @@ test("pre-existing theme records remain byte-for-byte compatible", () => {
   for (const [name, theme] of Object.entries(legacy)) assert.deepEqual(THEMES[name], theme);
 });
 
-test("aliases, resolver fallback, and Claude report default remain unchanged", () => {
+test("aliases, resolver fallback, and the report's thermal default", () => {
   assert.equal(resolveTheme("dark"), THEMES["github-dark"]);
   assert.equal(resolveTheme("light"), THEMES["github-light"]);
   assert.equal(resolveTheme("codex"), THEMES["codex-light"]);
@@ -150,8 +150,8 @@ test("aliases, resolver fallback, and Claude report default remain unchanged", (
 
   const payload = createPushPayload();
   const report = renderReport(payload);
-  assert.match(report, /--bg:#1f1e1d/);
-  assert.match(report, /--fg:#faf9f5/);
+  assert.match(report, /--bg:#0c0a14/);
+  assert.match(report, /--fg:#f6f2ff/);
 });
 
 test("codex shorthand renders the Codex light palette", () => {

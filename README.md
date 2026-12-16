@@ -1,10 +1,12 @@
 # ccmap
 
+English | [简体中文](README.zh-CN.md)
+
 Coding heatmap for **Claude Code + Codex + Grok + DeepSeek Harness**. Scans local logs and renders a
 GitHub-style contribution heatmap — in your terminal, as a local SVG/HTML report, or
 published to a public **report page** (`https://.../u/<you>`) with an embeddable badge.
 
-> **Privacy:** only per-day token/cost counts and model names ever leave your
+> **Privacy:** only per-day token, cost and session counts and model names ever leave your
 > machine. Never your prompts, code, or project names.
 
 ## Install
@@ -16,6 +18,7 @@ npm i -g @tao-hpu/ccmap
 That's the whole install (the command is still just `ccmap`). Then:
 
 ```bash
+ccmap card      # save a share card as a PNG, no upload
 ccmap scan      # see your usage in the terminal — colored heatmap, no upload, no setup
 ccmap push      # claim a name + publish → your report page at https://ccmap.fim.ai/u/<you>
 ccmap start     # keep it fresh: push once a day in the background
@@ -23,7 +26,7 @@ ccmap start     # keep it fresh: push once a day in the background
 
 Don't want to install? `npx @tao-hpu/ccmap@latest scan` runs it once, always latest.
 
-> `scan` / `render` / `report` are fully local and need **no setup**. `push` / `start`
+> `scan` / `card` / `render` / `report` are fully local and need **no setup**. `push` / `start`
 > publish to the public badge service at **`https://ccmap.fim.ai`** (baked in — zero
 > config). Running your own is possible too — see [Self-hosting](#self-hosting-optional).
 
@@ -33,9 +36,12 @@ Don't want to install? `npx @tao-hpu/ccmap@latest scan` runs it once, always lat
 
 | Command | What it does |
 | --- | --- |
-| `ccmap scan` | Summarize local usage (tokens, est. cost, streak, model mix) + terminal heatmap. |
-| `ccmap render [--out f.svg] [--theme …] [--anim ember\|wave\|cascade] [--metric tokens\|cost] [--weeks 26] [--border] [--rounded]` | Render a heatmap SVG locally. |
-| `ccmap report [--out f.html] [--theme …]` | Render a full shareable HTML report (with a live customizer). |
+| `ccmap scan [--period …] [--json]` | Summarize local usage (tokens, est. cost, streak, model mix) + terminal heatmap. `--json` prints the same numbers for scripts. |
+| `ccmap card [--style skyline\|mosaic\|receipt] [--shape wide\|portrait] [--period …] [--theme …] [--lang en\|zh] [--out card.png]` | Save a [share card](#share-cards) as PNG (or SVG, by file extension). |
+| `ccmap render [--out f.svg] [--style heatmap\|city] [--lang en\|zh] [--theme …] [--anim ember\|wave\|cascade] [--metric tokens\|cost] [--weeks 26] [--border] [--rounded]` | Render a badge SVG locally. |
+| `ccmap report [--out f.html] [--period …] [--theme …] [--lang en\|zh]` | Render the full HTML report. |
+
+`--period` takes `7d`, `30d`, `90d`, `year`, `all` (default) or a calendar year such as `2026`.
 
 **Publish & keep fresh** (uses the public badge service at `https://ccmap.fim.ai` — zero config):
 
@@ -61,7 +67,7 @@ Don't want to install? `npx @tao-hpu/ccmap@latest scan` runs it once, always lat
 - Codex: `~/.codex/sessions/YYYY/MM/DD/rollout-*.jsonl` (`token_count` events)
 - Grok: `~/.grok/sessions/**/updates.jsonl` (`turn_completed` events)
 - DeepSeek Harness: `~/.dsh/sessions/**/session[.vN].jsonl[.zstd]`
-  (v0–v3; `$DSH_HOME/sessions` when `DSH_HOME` is set)
+  (v0–v4; `$DSH_HOME/sessions` when `DSH_HOME` is set)
 
 Each engine you've used shows up on its own in the model mix, the daily chart and
 the engine-split donut; ones you haven't are simply absent. Grok's logs are much
@@ -251,6 +257,39 @@ Published as the scoped package **`@tao-hpu/ccmap`** (the bare `ccmap` name is
 blocked by npm for similarity to `cc-map`); the installed CLI command is still
 `ccmap`. Releases use a 2FA-bypassing automation token in `.env` via `pnpm release`.
 
+## Share cards
+
+| Design | What it shows |
+| --- | --- |
+| `skyline` (default) | One tower per day. Height and color follow that day's tokens. |
+| `mosaic` | Your token total, drawn out of heatmap cells colored by your own days. |
+| `receipt` | Tokens per model and the estimated total, printed as a till receipt. |
+
+Each comes `wide` (1200×630, the size link previews use) and `portrait` (1080×1440,
+with a QR code to your report). Three ways to get one:
+
+- `ccmap card --style mosaic --shape portrait --period 30d`: a file on your machine, nothing uploaded.
+- The **Share it** panel on your report page: download, copy, or post.
+- By URL: `/u/<you>.png?card=receipt&shape=portrait&period=2026`. The same parameters
+  work on `.svg`, and `/u/<you>?card=receipt` sets the preview image for that link.
+
+Text in the cards is drawn as vector outlines, so they need no fonts on the server.
+PNG output uses the optional dependency `@resvg/resvg-wasm`; without it the CLI saves
+an SVG and the server redirects `.png` to `.svg`. The Cloudflare Worker serves SVG only.
+
+### Languages
+
+Cards, reports and the home page come in English and Chinese. Chinese counts use
+万 (10,000) and 亿 (100 million).
+
+- **Pages** follow the browser's language and have a switch; `?lang=en` or `?lang=zh` overrides it.
+- **Image URLs** are English unless `lang=zh` is given. Links copied from a Chinese report include it.
+- **CLI**: `--lang en|zh` on `card` and `report`; without it, the terminal's locale decides. `render` takes
+  it too, but is English unless told otherwise.
+
+Badges are English unless `lang=zh` is given. All wording is in `src/i18n.ts`. Card text is drawn from embedded
+outlines, so after changing a Chinese card string run `scripts/build-fonts.py`.
+
 ## Your report page & badge
 
 `ccmap push` gives you a **report page** at `https://ccmap.fim.ai/u/<you>` — the full
@@ -267,12 +306,18 @@ Grab the badge SVG from there, or embed it directly (GitHub renders SVG natively
 
 | param | values | default |
 | --- | --- | --- |
-| `theme` | `claude` `claude-light` `codex` `codex-dark` `codex-light` `github-dark` `github-light` `tokyo-night` `dracula` `nord` (`codex` selects `codex-light`; `dark`/`light` are aliases) | `claude` |
-| `metric` | `tokens` `cost` | `tokens` |
-| `weeks` | `1..53` | `26` |
+| `theme` | `thermal` `thermal-light` `claude` `claude-light` `codex` `codex-dark` `codex-light` `github-dark` `github-light` `tokyo-night` `dracula` `nord` (`codex` selects `codex-light`; `dark`/`light` are aliases) | `claude`, or `thermal` when `style` or `lang` is given |
+| `style` | `heatmap` `city` (the 3D skyline) | `heatmap` |
+| `lang` | `en` `zh` | `en` |
+| `metric` | `tokens` `cost`; heatmap only | `tokens` |
+| `anim` | `none` `ember` `wave` `cascade`; on the city any of them makes the towers rise once | `none` |
+| `weeks` | `1..214` | `26` |
 | `border` | `true` `false` | `false` on Node; ignored by Worker |
 | `rounded` | `true` `false` | `false` on Node; ignored by Worker |
 | `hide_border` | `true` disables the Worker border | `false` |
+
+Reports and share cards default to `thermal`; the embeddable badge still defaults to
+`claude`, so existing README badges keep their colors.
 
 Add themes by editing the `THEMES` registry in `src/render.ts` — each is just a
 palette, instantly available as `?theme=<name>`.
@@ -347,9 +392,8 @@ No accounts: your first push mints a local secret and the server stores only its
 - ✅ Server: **live at `https://ccmap.fim.ai`** (Node, `src/server.ts`) — claim, per-user
   auth, badge + HTML report all verified end-to-end. Cloudflare Worker (`server/`) is an
   interchangeable alternative.
-- ⏳ PNG route (`/u/:user.png`): SVG covers GitHub/Notion/Slack. PNG (for X/Twitter)
-  is one dep away — add `@resvg/resvg-wasm` and a `.png` route.
-- 💡 Ideas backlog: leaderboard, "AI Wrapped" recap card, model fingerprint, streak-only mini badge.
+- ✅ Share cards: three designs as PNG or SVG, from the CLI, the report page and `/u/:user.png`.
+- 💡 Ideas backlog: leaderboard, model fingerprint, streak-only mini badge.
 
 ## Contributors
 
