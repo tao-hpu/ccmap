@@ -4,6 +4,7 @@ import { CARD_STYLES, citySpec, isCardStyle, renderCard, renderSkyline, type Car
 import { CITY_JS } from "./city.js";
 import { VOXEL_BOX, VOXEL_JS, voxels, type VoxelFills } from "./voxel.js";
 import { daysToMap } from "./badge.js";
+import { iconLinks } from "./icon.js";
 import { embedSection, SHARE_JS, studioSection, type StudioPeriod } from "./share.js";
 import { FONT_CSS } from "./webfonts.js";
 import { STRINGS, type Lang, type Strings } from "./i18n.js";
@@ -531,7 +532,7 @@ export function renderReport(input: ReportData, opts: ReportOptions = {}): strin
     other ? `<a class="btn" href="${esc(query({ theme: other, lang: inside }) || "?")}">${parseInt(c.bg.slice(1, 3), 16) > 128 ? R.dark : R.light}</a>` : ""}<a class="btn" href="${esc(query({ lang: L.other.lang }))}" hreflang="${L.other.lang}" lang="${L.other.lang}">${L.other.label}</a>`;
 
   return `<!doctype html><html lang="${L.locale}"><head>
-<meta charset="utf-8"><link rel="icon" href="data:,"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta charset="utf-8">${iconLinks(!!opts.share)}<meta name="viewport" content="width=device-width,initial-scale=1">
 <title>${esc(R.pageTitle(user))}</title>
 <meta name="description" content="${esc(desc)}">
 ${og}

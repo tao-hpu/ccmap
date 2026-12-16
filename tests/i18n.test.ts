@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import worker from "../server/src/index.js";
 import { CARD_SHAPES, CARD_STYLES, renderCard } from "../src/cards.js";
 import { STRINGS, parseLang, preferredLang } from "../src/i18n.js";
+import { iconFile, iconLinks } from "../src/icon.js";
 import { renderHome, renderMissing, renderSampleBadge, sampleData } from "../src/landing.js";
 import { renderReport } from "../src/report.js";
 import { TIERS, type ReportData } from "../src/stats.js";
@@ -100,4 +101,16 @@ test("the home page shows README code and a sample badge", () => {
   const size = renderSampleBadge(new URLSearchParams("style=city"), { border: false, rounded: false }).match(/ width="396" height="\d+"/)?.[0];
   assert.ok(size);
   assert.ok(renderHome("https://example.test", true).includes(`/sample-badge.svg?style=city"${size} `));
+});
+
+test("every icon a page links to is served, and saved reports need no server", async () => {
+  const hrefs = [...iconLinks(true).matchAll(/href="([^"]+)"/g)].map((m) => m[1]);
+  assert.equal(hrefs.length, 3);
+  for (const h of hrefs) {
+    const r = await worker.fetch(new Request("https://example.test" + h), {} as any);
+    assert.equal(r.status, 200, h);
+    assert.match(r.headers.get("content-type")!, /^image\//);
+  }
+  assert.equal(iconFile("/other"), null);
+  assert.match(renderReport(sampleData(), {}), /<link rel="icon" href="data:image\/svg\+xml,/);
 });

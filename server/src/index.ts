@@ -1,4 +1,5 @@
 import { badgeParams, renderBadge } from "../../src/badge.js";
+import { iconFile } from "../../src/icon.js";
 import { renderReport } from "../../src/report.js";
 import { isCardStyle, renderCard } from "../../src/cards.js";
 import { parseLang, preferredLang, type Lang } from "../../src/i18n.js";
@@ -151,6 +152,9 @@ export default {
     // HTML report: /u/<user> or /u/<user>.html
     const h = path.match(/^\/u\/([^/]+?)(?:\.html)?$/);
     if (req.method === "GET" && h) return handleReport(decodeURIComponent(h[1]), url, env, langOf(req, url));
+
+    const icon = req.method === "GET" ? iconFile(path) : null;
+    if (icon) return new Response(icon.body as BodyInit, { headers: { "content-type": icon.type, "cache-control": "public, max-age=86400" } });
 
     if (req.method === "GET" && path === "/") return new Response(renderHome(url.origin, false, langOf(req, url), langFixed(url)), { headers: HTML_HEADERS });
     if (req.method === "GET" && path === "/sample-badge.svg") return new Response(renderSampleBadge(url.searchParams, { border: true, rounded: false }), { headers: SVG_HEADERS });

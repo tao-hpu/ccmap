@@ -1,4 +1,5 @@
 import { badgeParams, renderBadge } from "./badge.js";
+import { iconLinks } from "./icon.js";
 import { SOURCES } from "./sources.js";
 import { CARD_STYLES, CARD_SHAPES, isCardStyle, renderCard, type CardShape } from "./cards.js";
 import { DEFAULT_THEME, INSTALL_CSS, installBox, pageStyle, wordmark } from "./report.js";
@@ -89,7 +90,7 @@ const CSS = `${INSTALL_CSS}
 
 // `q`: "?lang=.." when the reader asked for a language, so links keep it.
 function page(L: Strings, q: string, title: string, desc: string, head: string, body: string): string {
-  return `<!doctype html><html lang="${L.locale}"><head><meta charset="utf-8"><link rel="icon" href="data:,"><meta name="viewport" content="width=device-width,initial-scale=1">
+  return `<!doctype html><html lang="${L.locale}"><head><meta charset="utf-8">${iconLinks(true)}<meta name="viewport" content="width=device-width,initial-scale=1">
 <title>${title}</title><meta name="description" content="${desc}">${head}
 <style>${pageStyle(DEFAULT_THEME)}${CSS}</style></head><body><div class="wrap">
 <header>${wordmark(`/${q}`)}<a class="btn" href="?lang=${L.other.lang}" hreflang="${L.other.lang}" lang="${L.other.lang}">${L.other.label}</a><a class="btn" href="https://github.com/tao-hpu/ccmap">GitHub</a></header>

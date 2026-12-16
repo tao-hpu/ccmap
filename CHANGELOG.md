@@ -9,6 +9,7 @@ package version (each release is tagged `vX.Y.Z` in git).
 ### Added
 
 - Home page: README code for a badge, with a field for your name.
+- Site icon for the hosted pages and for reports saved to disk.
 - Report page: the badge's image URL, next to the Markdown and HTML versions.
 
 ### Changed
