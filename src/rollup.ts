@@ -34,6 +34,9 @@ export interface DayRecord {
   byModel: Record<string, number>;
   sessions: number;
   src?: Partial<Record<Source, SourceStat>>;
+  // Apart from `src.claude`, so a version that does not know the field loses
+  // Cowork for the day instead of counting it twice.
+  cowork?: SourceStat;
 }
 
 interface RollupFile {
@@ -55,6 +58,7 @@ export function dayStatToRecord(d: DayStat): DayRecord {
     byModel: { ...d.byModel },
     sessions: d.sessions.size,
     src,
+    ...(d.cowork ? { cowork: { ...d.cowork, byModel: { ...d.cowork.byModel } } } : {}),
   };
 }
 
@@ -100,7 +104,7 @@ function srcOfRecord(r: DayRecord): Record<Source, SourceStat> {
 export function recordToDayStat(r: DayRecord): DayStat {
   const sessions = new Set<string>();
   for (let i = 0; i < (r.sessions || 0); i++) sessions.add(`_${i}`);
-  return fromSrc(r.date, srcOfRecord(r), sessions);
+  return fromSrc(r.date, srcOfRecord(r), sessions, r.cowork);
 }
 
 export function loadRollup(path: string = ROLLUP_PATH): Map<string, DayRecord> {
@@ -155,7 +159,8 @@ export function mergeDays(
     }
     const sessions = new Set<string>(l?.sessions ?? []);
     for (let i = 0; sessions.size < (s?.sessions ?? 0); i++) sessions.add(`_${i}`);
-    out.set(date, fromSrc(date, merged, sessions));
+    const lc = l?.cowork, sc = s?.cowork;
+    out.set(date, fromSrc(date, merged, sessions, (lc?.tokens ?? 0) >= (sc?.tokens ?? 0) ? lc : sc));
   }
   return out;
 }

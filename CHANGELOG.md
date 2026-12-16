@@ -6,6 +6,28 @@ package version (each release is tagged `vX.Y.Z` in git).
 
 ## [Unreleased]
 
+## [0.6.0] — 2026-12-16
+
+### Added
+
+- Claude Cowork sessions from the Claude desktop app are counted, under Claude.
+- Home page: README code for a badge, with a field for your name.
+- Site icon for the hosted pages and for reports saved to disk.
+- Report page: the badge's image URL, next to the Markdown and HTML versions.
+
+### Changed
+
+- Pages, cards and docs say "AI usage" instead of "AI coding". The numbers never
+  depended on what the tokens were spent on.
+- Report page: the README badge section is open and sits below the share panel.
+  It was folded under the yearly heatmap. It starts on the city design.
+
+### Fixed
+
+- The Chinese home page's documentation link pointed to a branch that does not exist.
+
+## [0.5.0] — 2026-12-16
+
 ### Added
 
 - Share cards in three designs (`skyline`, `mosaic`, `receipt`), each wide
@@ -493,6 +515,8 @@ First public release.
 - Only per-day token/cost counts and model names ever leave the machine — never
   prompts, code, or project names.
 
+[0.6.0]: https://github.com/tao-hpu/ccmap/releases/tag/v0.6.0
+[0.5.0]: https://github.com/tao-hpu/ccmap/releases/tag/v0.5.0
 [0.4.0]: https://github.com/tao-hpu/ccmap/releases/tag/v0.4.0
 [0.3.0]: https://github.com/tao-hpu/ccmap/releases/tag/v0.3.0
 [0.2.0]: https://github.com/tao-hpu/ccmap/releases/tag/v0.2.0

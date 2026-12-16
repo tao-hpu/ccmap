@@ -3,7 +3,8 @@ import assert from "node:assert/strict";
 import worker from "../server/src/index.js";
 import { CARD_SHAPES, CARD_STYLES, renderCard } from "../src/cards.js";
 import { STRINGS, parseLang, preferredLang } from "../src/i18n.js";
-import { renderHome, renderMissing, sampleData } from "../src/landing.js";
+import { iconFile, iconLinks } from "../src/icon.js";
+import { renderHome, renderMissing, renderSampleBadge, sampleData } from "../src/landing.js";
 import { renderReport } from "../src/report.js";
 import { TIERS, type ReportData } from "../src/stats.js";
 import { FACES } from "../src/text.js";
@@ -91,4 +92,25 @@ test("the Worker follows the reader's language, and a link overrides it", async 
   // Images do not depend on the header: every reader of a shared link sees the same one.
   assert.doesNotMatch(await (await get("/u/sample.svg?card=skyline", "zh-CN")).text(), HAN);
   assert.match(await (await get("/u/sample.svg?card=skyline&lang=zh", "en")).text(), HAN);
+});
+
+test("the home page shows README code and a sample badge", () => {
+  const text = (html: string) => html.replace(/<style>[\s\S]*?<\/style>/g, "").replace(/<[^>]+>/g, "");
+  assert.ok(text(renderHome("https://example.test", true)).includes("![my AI usage](https://example.test/u/YOUR_NAME.svg?style=city)"));
+  assert.ok(text(renderHome("https://example.test", true, "zh")).includes("https://example.test/u/YOUR_NAME.svg?style=city&amp;lang=zh"));
+  const size = renderSampleBadge(new URLSearchParams("style=city"), { border: false, rounded: false }).match(/ width="396" height="\d+"/)?.[0];
+  assert.ok(size);
+  assert.ok(renderHome("https://example.test", true).includes(`/sample-badge.svg?style=city"${size} `));
+});
+
+test("every icon a page links to is served, and saved reports need no server", async () => {
+  const hrefs = [...iconLinks(true).matchAll(/href="([^"]+)"/g)].map((m) => m[1]);
+  assert.equal(hrefs.length, 3);
+  for (const h of hrefs) {
+    const r = await worker.fetch(new Request("https://example.test" + h), {} as any);
+    assert.equal(r.status, 200, h);
+    assert.match(r.headers.get("content-type")!, /^image\//);
+  }
+  assert.equal(iconFile("/other"), null);
+  assert.match(renderReport(sampleData(), {}), /<link rel="icon" href="data:image\/svg\+xml,/);
 });

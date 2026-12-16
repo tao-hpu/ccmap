@@ -2,7 +2,7 @@
 
 English | [简体中文](README.zh-CN.md)
 
-Coding heatmap for **Claude Code + Codex + Grok + DeepSeek Harness**. Scans local logs and renders a
+AI usage heatmap for **Claude Code + Codex + Grok + DeepSeek Harness**. Scans local logs and renders a
 GitHub-style contribution heatmap — in your terminal, as a local SVG/HTML report, or
 published to a public **report page** (`https://.../u/<you>`) with an embeddable badge.
 
@@ -63,11 +63,19 @@ Don't want to install? `npx @tao-hpu/ccmap@latest scan` runs it once, always lat
 
 ## Data sources
 
-- Claude Code: `~/.claude/projects/**/*.jsonl` (assistant `message.usage`)
-- Codex: `~/.codex/sessions/YYYY/MM/DD/rollout-*.jsonl` (`token_count` events)
+- Claude Code: `~/.claude/projects/**/*.jsonl` (assistant `message.usage`).
+  Covers the terminal, the editor extensions and the Code tab of the Claude desktop app.
+- Claude Cowork: `local-agent-mode-sessions/**/.claude/projects/**/*.jsonl` in the Claude
+  desktop app's data folder (checked on macOS; the Windows and Linux paths are untested)
+- Codex: `~/.codex/sessions/YYYY/MM/DD/rollout-*.jsonl` (`token_count` events).
+  Covers the terminal and the Codex desktop app.
 - Grok: `~/.grok/sessions/**/updates.jsonl` (`turn_completed` events)
 - DeepSeek Harness: `~/.dsh/sessions/**/session[.vN].jsonl[.zstd]`
   (v0–v4; `$DSH_HOME/sessions` when `DSH_HOME` is set)
+
+Not counted, because no token counts were found on disk: chats in the Claude and ChatGPT
+apps or websites, Grok Bot (it runs in the cloud) and the Muse app. ccmap does not guess
+them from text length.
 
 Each engine you've used shows up on its own in the model mix, the daily chart and
 the engine-split donut; ones you haven't are simply absent. Grok's logs are much
@@ -299,7 +307,7 @@ ready-to-paste embed snippets, including the auto light/dark `<picture>` block b
 Grab the badge SVG from there, or embed it directly (GitHub renders SVG natively):
 
 ```md
-![my coding heatmap](https://ccmap.fim.ai/u/taotao.svg)
+![my AI usage](https://ccmap.fim.ai/u/taotao.svg)
 ```
 
 ### Query params
@@ -355,7 +363,7 @@ automatically:
           srcset="https://ccmap.fim.ai/u/taotao.svg?theme=github-dark">
   <source media="(prefers-color-scheme: light)"
           srcset="https://ccmap.fim.ai/u/taotao.svg?theme=github-light">
-  <img src="https://ccmap.fim.ai/u/taotao.svg?theme=github-dark" alt="coding heatmap">
+  <img src="https://ccmap.fim.ai/u/taotao.svg?theme=github-dark" alt="AI usage heatmap">
 </picture>
 ```
 

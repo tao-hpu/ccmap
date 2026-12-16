@@ -159,3 +159,35 @@ test("a record round-trips through save/load with its engine split intact", () =
   assert.equal(back.bySource.grok, 40);
   assert.equal(back.src.claude.byModel["claude-opus-5"], 100);
 });
+
+test("Cowork sessions are counted once, and only their transcripts are read", () => {
+  const line = (id: string, n: number) => JSON.stringify({ type: "assistant", timestamp: "2026-07-01T12:00:00Z", sessionId: id, requestId: id, message: { id, model: "claude-opus-4-8", usage: { input_tokens: n, output_tokens: 0 } } }) + "\n";
+  const put = (dir: string, name: string, text: string) => { mkdirSync(dir, { recursive: true }); writeFileSync(join(dir, name), text); };
+  const claudeDir = tmp(), coworkDir = tmp(), none = tmp();
+  put(join(claudeDir, "p"), "a.jsonl", line("a", 100));
+  const home = join(coworkDir, "account", "org", "local_1");
+  put(join(home, ".claude", "projects", "p"), "b.jsonl", line("b", 20) + line("a", 100));
+  put(join(home, ".claude", "projects", "p", "b", "subagents"), "agent-1.jsonl", line("c", 3));
+  put(home, "audit.jsonl", line("d", 5000));
+  put(join(home, "outputs"), "export.jsonl", line("e", 5000));
+  put(join(coworkDir, "account", "org", "agent", "local_2", ".claude", "projects", "p"), "f.jsonl", line("f", 4));
+  const only = { claudeDir, codexDir: none, grokDir: none, deepseekDir: none };
+  assert.equal(scan({ ...only, coworkDir }).bySource.claude, 127);
+  assert.equal(scan(only).bySource.claude, 100);
+  assert.equal(scan({ ...only, coworkDir: join(none, "missing") }).bySource.claude, 100);
+});
+
+test("Cowork adds to days whose Claude Code logs are gone, and stays after its own logs go", () => {
+  const empty = tmp(), coworkDir = tmp(), rollupPath = join(tmp(), "history.json");
+  saveRollup(new Map([["2026-07-01", rec("2026-07-01", 100)]]), rollupPath);
+  const logs = join(coworkDir, "a", "o", "local_1", ".claude", "projects", "p");
+  mkdirSync(logs, { recursive: true });
+  writeFileSync(join(logs, "a.jsonl"), JSON.stringify({ type: "assistant", timestamp: "2026-07-01T12:00:00", requestId: "r", message: { id: "m", model: "claude-opus-4-8", usage: { input_tokens: 150 } } }));
+  const o = { claudeDir: empty, codexDir: empty, grokDir: empty, deepseekDir: empty, rollupPath };
+  for (const dir of [coworkDir, coworkDir, empty]) {
+    const r = scan({ ...o, coworkDir: dir });
+    assert.equal(r.totalTokens, 250);
+    assert.equal(r.bySource.claude, 250);
+    assert.deepEqual({ ...r.byModel }, { "claude-m": 100, "claude-opus-4-8": 150 });
+  }
+});

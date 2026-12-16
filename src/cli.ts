@@ -722,7 +722,7 @@ const THEME_HELP =
   "thermal|thermal-light|claude|claude-light|codex-dark|codex-light|github-dark|github-light|tokyo-night|dracula|nord|codex";
 
 function help() {
-  console.log(`ccmap ${VERSION} — coding heatmap for Claude Code + Codex + Grok + DeepSeek Harness
+  console.log(`ccmap ${VERSION}: AI usage heatmap for Claude Code + Codex + Grok + DeepSeek Harness
 
 Usage:
   ccmap scan [--period <p>] [--json]

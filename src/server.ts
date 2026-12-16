@@ -18,11 +18,12 @@ import { createHash } from "node:crypto";
 import { readFileSync, writeFileSync, renameSync, mkdirSync } from "node:fs";
 import { dirname } from "node:path";
 import { badgeParams, renderBadge } from "./badge.js";
+import { iconFile } from "./icon.js";
 import { badgeWidth } from "./render.js";
 import { renderReport } from "./report.js";
 import { CARD_SIZE, isCardStyle, renderCard } from "./cards.js";
 import { parseLang, preferredLang } from "./i18n.js";
-import { cardParams, renderHome, renderMissing, renderSampleCard } from "./landing.js";
+import { cardParams, renderHome, renderMissing, renderSampleBadge, renderSampleCard } from "./landing.js";
 import { svgToPng } from "./raster.js";
 import { MAX_DAYS, stored } from "./stats.js";
 
@@ -102,7 +103,7 @@ function sha256(s: string): string {
 }
 
 // ---- tiny http helpers ----
-function send(res: ServerResponse, status: number, body: string, headers: Record<string, string> = {}): void {
+function send(res: ServerResponse, status: number, body: string | Uint8Array, headers: Record<string, string> = {}): void {
   res.writeHead(status, fresh(res, headers));
   res.end(body);
 }
@@ -274,8 +275,12 @@ const server = createServer(async (req, res) => {
     const h = path.match(/^\/u\/([^/]+?)(?:\.html)?$/);
     if (method === "GET" && h) return handleReport(req, decodeURIComponent(h[1]), url, res);
 
+    const icon = method === "GET" ? iconFile(path) : null;
+    if (icon) return send(res, 200, icon.body, { "content-type": icon.type, "cache-control": "public, max-age=86400" });
+
     if (path === "/health") return send(res, 200, "ok");
     if (method === "GET" && path === "/") return send(res, 200, renderHome(originOf(req, url), true, langOf(req, url), langFixed(url)), HTML_HEADERS);
+    if (method === "GET" && path === "/sample-badge.svg") return send(res, 200, renderSampleBadge(url.searchParams, { border: false, rounded: false }), SVG_HEADERS);
     if (method === "GET" && path === "/sample.svg") return send(res, 200, renderSampleCard(url.searchParams, originOf(req, url)), SVG_HEADERS);
     if (method === "GET" && path === "/sample.png") {
       const o = cardParams(url.searchParams), origin = originOf(req, url);

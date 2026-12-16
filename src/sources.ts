@@ -16,7 +16,9 @@ export interface SourceStat {
 }
 
 export interface DayStat {
-  src: Record<Source, SourceStat>;
+  src: Record<Source, SourceStat>; // claude: Claude Code only
+  // Claude Cowork, shown as Claude but merged apart: its logs outlive Claude Code's.
+  cowork?: SourceStat;
   date: string; // local YYYY-MM-DD
   tokens: number; // total tokens (all kinds)
   cost: number; // estimated USD
@@ -49,14 +51,14 @@ export function emptySrc(): Record<Source, SourceStat> {
 // Rebuild the flat, widely-read fields from the per-source split. Everything
 // downstream (badge, report, push payload) reads the flat view; `src` exists so
 // the rollup can merge one engine's history without disturbing another's.
-export function fromSrc(date: string, src: Record<Source, SourceStat>, sessions: Set<string>): DayStat {
+export function fromSrc(date: string, src: Record<Source, SourceStat>, sessions: Set<string>, cowork?: SourceStat): DayStat {
   const d: DayStat = { date, src, tokens: 0, cost: 0, sessions, bySource: emptyBySource(), byModel: Object.create(null) };
-  for (const s of SOURCES) {
-    const v = src[s];
+  if (cowork) d.cowork = cowork;
+  for (const [s, v] of [...SOURCES.map((s) => [s, src[s]] as const), ...(cowork ? [["claude", cowork] as const] : [])]) {
     d.tokens += v.tokens;
     d.cost += v.cost;
     if (v.unpricedTokens) d.unpricedTokens = (d.unpricedTokens ?? 0) + v.unpricedTokens;
-    d.bySource[s] = v.tokens;
+    d.bySource[s] += v.tokens;
     for (const [m, n] of Object.entries(v.byModel)) d.byModel[m] = (d.byModel[m] || 0) + n;
   }
   return d;
