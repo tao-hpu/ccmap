@@ -1,6 +1,6 @@
 {
   "name": "@tao-hpu/ccmap",
-  "version": "0.5.0",
+  "version": "0.6.0",
   "description": "AI usage heatmap for Claude Code + Codex + Grok + DeepSeek Harness: scan local logs, render a GitHub-style heatmap, push aggregates to a badge endpoint.",
   "type": "module",
   "bin": {
