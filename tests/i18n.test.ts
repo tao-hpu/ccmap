@@ -58,7 +58,7 @@ test("each page is in one language", () => {
 });
 
 test("links keep a language only when it was asked for, previews always name it", () => {
-  const o = { share: true, origin: "https://example.test", lang: "zh" as const };
+  const o = { share: true, origin: "https://example.test", lang: "zh" as const, png: true };
   const auto = renderReport(sampleData(), o), fixed = renderReport(sampleData(), { ...o, langFixed: true });
   assert.match(auto, /href="\?period=30d"/);
   assert.match(fixed, /href="\?period=30d&amp;lang=zh"/);

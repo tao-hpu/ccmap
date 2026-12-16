@@ -38,14 +38,29 @@ test("cards and reports survive empty, single-day and malformed data", () => {
     user: "x",
     totals: { tokens: "<b>", cost: null, streak: "1", bySource: {} },
     byModel: { "</script><img>": 4 },
-    days: [{ date: "<img>", tokens: 1 }, { date: "2026-02-31", tokens: 1 }, { date: "9999-01-01", tokens: 1 }, { date: "2026-12-16", tokens: "900", cost: "x" }],
+    days: [null, { date: "<img>", tokens: 1 }, { date: "2026-02-31", tokens: 1 }, { date: "9999-01-01", tokens: 1 }, { date: "2026-12-16", tokens: "900", cost: "x" }],
   } as unknown as ReportData;
   assert.deepEqual(cleanData(malformed, NOW).days.map((d) => [d.date, d.tokens, d.cost]), [["2026-12-16", 900, 0]]);
   for (const d of [data([]), data([day("2026-12-16", 1234)]), malformed]) {
     for (const style of CARD_STYLES)
       for (const shape of CARD_SHAPES) assert.doesNotMatch(renderCard(d, { style, shape, now: NOW }), /NaN|Infinity|undefined|<img>/);
-    assert.doesNotMatch(renderReport(d, { share: true, origin: "https://example.test", now: NOW }), /NaN|Infinity|<img>/);
+    assert.doesNotMatch(renderReport(d, { share: true, origin: "https://example.test", now: NOW }).replace(/base64,[^)]*/g, ""), /NaN|Infinity|<img>/);
   }
+});
+
+test("a theme named like an object property falls back", () => {
+  for (const theme of ["constructor", "toString", "nope"]) assert.match(renderCard(data([day("2026-12-16", 5)]), { theme, now: NOW }), /^<svg/);
+});
+
+test("Chinese shows yuan, English dollars, and every card says what ccmap is", () => {
+  const d = { ...data([day("2026-12-16", 5e6)]), totals: { ...data([day("2026-12-16", 5e6)]).totals, cost: 1000 } };
+  const page = (lang: "en" | "zh") => renderReport(d, { share: true, origin: "https://example.test", now: NOW, lang });
+  assert.match(page("zh"), /¥6,700<\/dd>/);
+  assert.match(page("zh"), /折合 \$1,000/);
+  assert.match(page("en"), /\$1,000<\/dd>/);
+  assert.doesNotMatch(page("en"), /¥\d/);
+  // Rank comes before the share studio.
+  assert.ok(page("zh").indexOf('class="rank-now"') < page("zh").indexOf('class="facts"'));
 });
 
 test("periods cover calendar days and compare with the period before", () => {

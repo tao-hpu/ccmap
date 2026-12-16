@@ -123,7 +123,7 @@ function dailyChart(
       const x = pad + i * bw;
       const w = (bw - 2).toFixed(1);
       const split = stack.map((e) => `${e.key} ${L.fmt(d[e.key] ?? 0)}`).join(L.card.sep);
-      const title = `<title>${L.dayTip(d.date, L.fmt(d.tokens), `$${d.cost.toFixed(2)}`, !!d.unpricedTokens)}${L.card.sep}${split}</title>`;
+      const title = `<title>${L.dayTip(d.date, L.fmt(d.tokens), L.money(d.cost), !!d.unpricedTokens)}${L.card.sep}${split}</title>`;
       let y = H - 4;
       let r = "";
       // bottom-up, so the first engine in ENGINES caps the bar
@@ -318,7 +318,7 @@ function rankIcon(t: Tier, fills: VoxelFills, shadow: string, size: number): str
   return `<svg viewBox="${VOXEL_BOX}" width="${size}" height="${size}" aria-hidden="true">${voxels(t.sprite, fills, shadow)}</svg>`;
 }
 
-function rankSection(L: Strings, tokens: number, c: Theme, light: boolean): string {
+function rankParts(L: Strings, tokens: number, c: Theme, light: boolean): { now: string; ladder: string } {
   const { idx, tier, next } = rankFor(tokens), R = L.report;
   const line = next
     ? R.next(L.fmt(next.min - tokens), L.ranks[idx + 1])
@@ -327,8 +327,10 @@ function rankSection(L: Strings, tokens: number, c: Theme, light: boolean): stri
   // On the highlighted tile the icon takes the tile's text colour.
   const accent = accentOf(c, light), onAccent = inkOn(accent);
   const solid = { X: onAccent, o: mix(onAccent, c.scale[1], 0.45), "#": onAccent };
-  return `<section><div class="rank-now">${rankIcon(tier, fills, shadow, 132)}<div><h2>${R.rank(L.ranks[idx])}</h2><p class="lead">${line}</p></div></div><ol class="ladder">${TIERS.map((t, i) =>
-    `<li class="${i === idx ? "cur" : i < idx ? "done" : ""}"${i === idx ? ' aria-current="true"' : ""}>${i === idx ? rankIcon(t, solid, accent, 56) : rankIcon(t, fills, shadow, 56)}<b>${L.ranks[i]}</b><span>${i ? L.fmt(t.min) : "0"}</span></li>`).join("")}</ol></section>`;
+  const now = `<div class="rank-now">${rankIcon(tier, fills, shadow, 132)}<div><h2>${R.rank(L.ranks[idx])}</h2><p class="lead">${line}</p></div></div>`;
+  const ladder = `<ol class="ladder">${TIERS.map((t, i) =>
+    `<li class="${i === idx ? "cur" : i < idx ? "done" : ""}"${i === idx ? ' aria-current="true"' : ""}>${i === idx ? rankIcon(t, solid, accent, 56) : rankIcon(t, fills, shadow, 56)}<b>${L.ranks[i]}</b><span>${i ? L.fmt(t.min) : "0"}</span></li>`).join("")}</ol>`;
+  return { now, ladder };
 }
 
 function periodsOf(L: Strings, d: ReportData, current: string, now?: Date): StudioPeriod[] {
@@ -433,7 +435,8 @@ const REPORT_CSS = `${INSTALL_CSS}
   .ladder b{font-weight:600} .ladder span{color:var(--sub);font:500 12px 'CM Mono',monospace;margin-top:auto}
   .ladder li:not(.cur):not(.done) svg{filter:grayscale(1);opacity:.4} .ladder li:not(.cur):not(.done) b{color:var(--sub)}
   .ladder .cur{background:var(--accent);color:var(--on-accent)} .ladder .cur span{color:inherit}
-  .rank-now{display:flex;align-items:center;gap:24px;margin-bottom:20px} .rank-now svg{flex:none;-webkit-user-select:none;user-select:none;margin-left:-12px} .rank-now .lead{margin-bottom:0} .ladder svg{margin:-6px 0 -2px -7px}
+  .hero-top{display:flex;align-items:center;justify-content:space-between;gap:20px 40px} .hero-top>:first-child{min-width:0} @media(max-width:900px){.hero-top{flex-wrap:wrap}} .hero .ladder{margin-top:44px}
+  .rank-now{display:flex;align-items:center;gap:16px} .rank-now>div{max-width:230px} .rank-now h2{font-size:21px;margin:0 0 6px} .rank-now .lead{margin:0;font-size:15px;line-height:1.4} .rank-now svg{flex:none;-webkit-user-select:none;user-select:none;margin-left:-12px} .ladder svg{margin:-6px 0 -2px -7px}
   .studio-grid{display:grid;grid-template-columns:minmax(0,3fr) minmax(300px,2fr);gap:36px;align-items:start}
   .stage{display:flex;align-items:center;justify-content:center;background:var(--raise);padding:24px;min-height:380px}
   .stage img{display:block;width:100%;aspect-ratio:1200/630} .stage img[data-shape=portrait]{width:min(100%,400px);aspect-ratio:3/4}
@@ -481,7 +484,8 @@ export function renderReport(input: ReportData, opts: ReportOptions = {}): strin
     if (p !== "all") q.set("period", p);
     if (o.lang) q.set("lang", o.lang);
     if (o.v) q.set("v", o.v);
-    return q.size ? `?${q}` : "";
+    const s = q.toString(); // `size` needs Node 18.16
+    return s ? `?${s}` : "";
   };
 
   const heat = renderSVG(daysToMap(d), { totalTokens: d.totals.tokens, totalCost: d.totals.cost, streak: d.totals.streak }, { theme, lang, weeks: 53, header: false });
@@ -490,7 +494,7 @@ export function renderReport(input: ReportData, opts: ReportOptions = {}): strin
   const last = lastDayOf(d.days, opts.now);
   const month = calendar(d.days, addDays(last, -29), last);
   const facts: [string, string][] = [
-    [v.unpricedTokens ? R.partialCost : R.cost, money(v.cost)],
+    [R.cost(money(v.cost), !!v.unpricedTokens), L.money(v.cost)],
     [L.card.current, L.days(v.streak)],
     [L.card.longest, L.days(longest)],
     [L.card.active, String(v.activeDays)],
@@ -500,6 +504,7 @@ export function renderReport(input: ReportData, opts: ReportOptions = {}): strin
     ...(v.change !== null ? [[R.change(v.days.length), `${v.change >= 0 ? "+" : "-"}${Math.abs(v.change).toFixed(0)}%`] as [string, string]] : []),
   ];
 
+  const rank = rankParts(L, d.totals.tokens, c, isLight(c));
   const pageUrl = `${opts.origin}/u/${encodeURIComponent(user)}`;
   // A language the reader asked for stays in every link. One taken from the browser
   // stays out of links within the site, and Chinese is named in links that leave
@@ -508,18 +513,18 @@ export function renderReport(input: ReportData, opts: ReportOptions = {}): strin
   // X and most chat apps need a raster image; the Node server rasterizes it.
   const image = `${pageUrl}.png${query({ lang: outside, v: opts.cacheBust || CARD_REV })}`;
   const title = L.title(user, L.fmt(v.tokens), v);
-  const desc = R.desc(money(v.cost), v);
+  const desc = R.desc(L.money(v.cost), v);
   const og = !opts.origin ? "" : `<meta property="og:type" content="website">
 <meta property="og:url" content="${esc(pageUrl + query({ lang: outside }))}">
 <meta property="og:title" content="${esc(title)}">
 <meta property="og:description" content="${esc(desc)}">
+<meta name="twitter:card" content="${opts.png ? "summary_large_image" : "summary"}">
+<meta name="twitter:title" content="${esc(title)}">
+<meta name="twitter:description" content="${esc(desc)}">${!opts.png ? "" : `
 <meta property="og:image" content="${esc(image)}">
 <meta property="og:image:width" content="1200"><meta property="og:image:height" content="630">
 <meta property="og:image:alt" content="${esc(title)}">
-<meta name="twitter:card" content="summary_large_image">
-<meta name="twitter:title" content="${esc(title)}">
-<meta name="twitter:description" content="${esc(desc)}">
-<meta name="twitter:image" content="${esc(image)}">`;
+<meta name="twitter:image" content="${esc(image)}">`}`;
 
   const other = COUNTERPART[theme];
   const controls = !opts.share ? "" : `<nav aria-label="${R.navPeriod}">${periods.map((p) => `<a href="${esc(query({ period: p.value, lang: inside }) || "?")}"${p.value === v.period ? ' aria-current="page"' : ""}>${p.label}</a>`).join("")}</nav>${
@@ -535,11 +540,13 @@ ${REPORT_CSS}</style></head><body><div class="wrap">
   <header>${wordmark(opts.share ? (inside ? `/?lang=${inside}` : "/") : GITHUB)}${controls}</header>
   <main>
   <div class="hero">
-    <h1>@${esc(user)}</h1>
-    <div class="total"><div class="num">${L.fmt(v.tokens)}</div><span>${R.total(L.period(v.period))}</span></div>
+    <div class="hero-top"><div><h1>@${esc(user)}</h1>
+    <div class="total"><div class="num">${L.fmt(v.tokens)}</div><span>${R.total(L.period(v.period))}</span></div></div>
+    ${rank.now}</div>
     <div class="city" data-chart>${renderSkyline(d, { theme, lang, period: v.period, now: opts.now })}</div>
     <dl class="facts">${facts.map(([k, n]) => `<div><dt>${k}</dt><dd>${n}</dd></div>`).join("")}</dl>
     ${v.unpricedTokens ? `<p class="lead" style="margin:20px 0 0">${R.unpriced(L.fmt(v.unpricedTokens))}</p>` : ""}
+    ${rank.ladder}
   </div>
 
   ${opts.share ? studioSection({ theme: themeName(theme), style: card, period: v.period, periods, lang, L, esc }) : ""}
@@ -558,8 +565,6 @@ ${REPORT_CSS}</style></head><body><div class="wrap">
     <div><h2>${R.running}</h2><div data-chart>${cumulativeArea(L, v.days, c)}</div></div>
     <div><h2>${R.weekday}</h2>${weekdayBars(L, v.days, c)}</div>
   </section>
-
-  ${rankSection(L, d.totals.tokens, c, isLight(c))}
 
   ${opts.share ? `<section class="cta"><div><h2>${R.ctaTitle}</h2><p>${R.cta}</p></div>${installBox(L)}</section>` : ""}
   </main>

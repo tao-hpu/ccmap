@@ -29,7 +29,7 @@ export function cleanData(d: ReportData, now = new Date()): ReportData {
   const counts = (o: unknown) => Object.fromEntries(Object.entries(o ?? {}).map(([k, v]) => [k, num(v)]));
   const limit = addDays(toKey(now.getTime()), 2);
   const days = (d.days ?? [])
-    .filter((x) => /^\d{4}-\d\d-\d\d$/.test(x.date) && x.date >= "2020-01-01" && x.date <= limit && !isNaN(toMs(x.date)) && toKey(toMs(x.date)) === x.date)
+    .filter((x) => x && /^\d{4}-\d\d-\d\d$/.test(x.date) && x.date >= "2020-01-01" && x.date <= limit && !isNaN(toMs(x.date)) && toKey(toMs(x.date)) === x.date)
     .map((x) => {
       const day: ReportDay = { date: x.date, tokens: num(x.tokens), cost: num(x.cost), sessions: num(x.sessions) };
       if (x.unpricedTokens) day.unpricedTokens = num(x.unpricedTokens);

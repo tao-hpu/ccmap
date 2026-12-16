@@ -7,7 +7,7 @@ import { spawn, spawnSync } from "node:child_process";
 import { userInfo, homedir } from "node:os";
 import { createInterface } from "node:readline";
 import { fileURLToPath } from "node:url";
-import { dirname, join } from "node:path";
+import { dirname, join, resolve } from "node:path";
 import { scan, currentStreak, SOURCES, type ScanResult } from "./parse.js";
 import { resolveTheme } from "./render.js";
 import { renderReport } from "./report.js";
@@ -357,15 +357,18 @@ async function cmdCard(cfg: Config, args: string[]) {
     { style, shape, theme, period, lang, origin: cfg.endpoint ?? DEFAULT_ENDPOINT, published: !!cfg.token }
   );
   let file = out;
+  mkdirSync(dirname(resolve(out)), { recursive: true });
   if (/\.svg$/i.test(out)) writeFileSync(out, svg);
   else {
+    let png: Uint8Array | undefined;
     try {
-      writeFileSync(out, await svgToPng(svg, CARD_SIZE[shape][0] * 2));
+      png = await svgToPng(svg, CARD_SIZE[shape][0] * 2);
     } catch (e) {
       file = out.replace(/(\.\w+)?$/, ".svg");
       writeFileSync(file, svg);
       console.error(`PNG export unavailable (${(e as Error).message.split("\n")[0]}); saved SVG instead.`);
     }
+    if (png) writeFileSync(out, png);
   }
   console.log(`wrote ${file}  (${style}, ${shape}, ${period})`);
 }

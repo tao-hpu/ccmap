@@ -103,8 +103,12 @@ function sha256(s: string): string {
 
 // ---- tiny http helpers ----
 function send(res: ServerResponse, status: number, body: string, headers: Record<string, string> = {}): void {
-  res.writeHead(status, headers);
+  res.writeHead(status, fresh(res, headers));
   res.end(body);
+}
+// A server run on your own machine changes as you work on it, so browsers must ask again.
+function fresh(res: ServerResponse, headers: Record<string, string>): Record<string, string> {
+  return /^(localhost|127\.0\.0\.1|\[::1\])(:|$)/.test(res.req.headers.host ?? "") ? { ...headers, "cache-control": "no-store" } : headers;
 }
 function json(res: ServerResponse, data: unknown, status = 200): void {
   send(res, status, JSON.stringify(data), { "content-type": "application/json" });
@@ -203,7 +207,7 @@ async function sendPng(res: ServerResponse, key: string, width: number, svg: () 
     if (PNG_CACHE.size >= PNG_CACHE_MAX) PNG_CACHE.delete(PNG_CACHE.keys().next().value!);
     PNG_CACHE.set(key, png);
   }
-  res.writeHead(200, { "content-type": "image/png", "cache-control": "public, max-age=300", "access-control-allow-origin": "*" });
+  res.writeHead(200, fresh(res, { "content-type": "image/png", "cache-control": "public, max-age=300", "access-control-allow-origin": "*" }));
   res.end(png);
 }
 
@@ -256,7 +260,7 @@ const server = createServer(async (req, res) => {
   try {
     const url = new URL(req.url || "/", `http://${req.headers.host || "localhost"}`);
     const path = url.pathname;
-    const method = req.method || "GET";
+    const method = req.method === "HEAD" ? "GET" : req.method || "GET"; // node drops the body
 
     if (method === "POST" && path === "/api/claim") return await handleClaim(req, res);
     if (method === "POST" && path === "/api/push") return await handlePush(req, res);

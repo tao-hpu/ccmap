@@ -21,7 +21,7 @@ from fontTools.varLib.instancer import instantiateVariableFont
 
 ARCHIVO, MONO, HAN = sys.argv[1:4]
 OUT = Path(__file__).resolve().parent.parent / "src"
-CHARS = "".join(chr(c) for c in range(32, 127)) + "·×→↑↓≈–’“”…"
+CHARS = "".join(chr(c) for c in range(32, 127)) + "·×→↑↓≈–’“”…¥"
 
 
 def instance(path, **axes):

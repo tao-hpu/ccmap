@@ -306,7 +306,7 @@ Grab the badge SVG from there, or embed it directly (GitHub renders SVG natively
 
 | param | values | default |
 | --- | --- | --- |
-| `theme` | `thermal` `thermal-light` `claude` `claude-light` `codex` `codex-dark` `codex-light` `github-dark` `github-light` `tokyo-night` `dracula` `nord` (`codex` selects `codex-light`; `dark`/`light` are aliases) | `claude` |
+| `theme` | `thermal` `thermal-light` `claude` `claude-light` `codex` `codex-dark` `codex-light` `github-dark` `github-light` `tokyo-night` `dracula` `nord` (`codex` selects `codex-light`; `dark`/`light` are aliases) | `claude`, or `thermal` when `style` or `lang` is given |
 | `style` | `heatmap` `city` (the 3D skyline) | `heatmap` |
 | `lang` | `en` `zh` | `en` |
 | `metric` | `tokens` `cost`; heatmap only | `tokens` |

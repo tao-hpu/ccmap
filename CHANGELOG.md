@@ -22,6 +22,9 @@ package version (each release is tagged `vX.Y.Z` in git).
 - Report page: share panel (download, copy, system share, post on X), period
   switch, light/dark switch, and a chart of which models ran in which weeks.
 - `?card=`, `?shape=` and `?period=` on `/u/:user`, `.svg` and `.png`.
+- Chinese pages, cards and badges show costs in yuan, converted from US list prices
+  at a fixed rate (6.7, stated on the report and the receipt). English stays in USD.
+- Share cards say what ccmap is and invite the reader to make their own.
 - Badges: a city design (`style=city`), Chinese (`lang=zh`), and `--style` and
   `--lang` on `ccmap render`.
 - Home page with sample cards, and a page for names that have no report yet.
@@ -31,12 +34,16 @@ package version (each release is tagged `vX.Y.Z` in git).
 ### Changed
 
 - Reports and share cards use the `thermal` theme unless another is set. Badges
-  keep `claude` as their default. Earlier versions saved `claude` in every config
+  keep `claude` as their default, except as noted below. Earlier versions saved `claude` in every config
   file, so for reports and cards a saved `claude` counts as not set; pass
   `--theme claude` to get it.
 - Rank icons are drawn as blocks of cubes instead of flat pixels, on reports and
   share cards. On a report the current rank makes one turn when it comes into view
   (not with reduced motion) and can be dragged.
+- The rank moved to the top of reports and share cards.
+- Badge links that name a `style` or `lang` default to the `thermal` theme. Links
+  without either keep `claude`.
+- The Node server answers `HEAD` requests, and sends `no-store` on localhost.
 - Servers keep 1,500 days per user, up from 400, so past calendar years stay whole.
 - `push` uploads token counts per model per day. Before, model counts were
   uploaded as a total only. Cards for a period need this.

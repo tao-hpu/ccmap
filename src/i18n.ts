@@ -1,4 +1,4 @@
-import { fmt as fmtEn, monthName, shortDate, type View } from "./stats.js";
+import { fmt as fmtEn, money, monthName, shortDate, type View } from "./stats.js";
 
 // Everything the cards, the report and the home page say, in both languages.
 // Characters used on cards must exist as outlines: after changing a zh `card`
@@ -34,6 +34,10 @@ function fmtZh(n: number): string {
   return String(Math.round(n));
 }
 
+// Chinese pages and cards show costs in yuan. A fixed rate, so that a card shows the
+// same amount every day; ECB reference rate of 2026-12-15 (6.6986), update per release.
+export const CNY = 6.7;
+
 const days = (n: number) => `${n} day${n === 1 ? "" : "s"}`;
 const isYear = (p: string) => /^\d{4}$/.test(p);
 const span = (p: string) => (p === "year" ? "365" : p.replace("d", ""));
@@ -42,6 +46,7 @@ const en = {
   locale: "en",
   other: { lang: "zh" as Lang, label: "中文" },
   fmt: fmtEn,
+  money, // from US dollars
   days,
   shortDate,
   longDate: (d: string) => `${shortDate(d)}, ${d.slice(0, 4)}`,
@@ -50,7 +55,11 @@ const en = {
   ranks: ["Curious Tinkerer", "Prompt Apprentice", "Power User", "Token Wizard", "Token Titan", "Singularity", "Event Horizon", "Big Bang"],
   card: {
     tokens: "tokens",
-    badgeCost: (usd: string, partial: boolean) => `${usd} ${partial ? "partial est." : "est."}`,
+    kicker: (user: string) => `@${user}'s AI coding`,
+    rank: (title: string) => `Rank: ${title}`,
+    invite: "What does your AI coding look like?",
+    about: "ccmap maps your Claude Code, Codex and Grok usage",
+    badgeCost: (cost: string, partial: boolean) => `${cost} ${partial ? "partial est." : "est."}`,
     badgeStreak: (n: number) => `${n}-day streak`,
     sep: ", ",
     colon: ": ",
@@ -89,8 +98,7 @@ const en = {
     desc: (cost: string, v: View) =>
       `${cost} ${v.unpricedTokens ? "(partial est.)" : "(est.)"}, ${v.activeDays} active days, ${v.streak}-day streak. Coding activity across Claude, Codex, Grok and DeepSeek Harness, mapped by ccmap.`,
     total: (period: string) => `tokens, ${period}`,
-    cost: "est. cost at list prices",
-    partialCost: "partial est. cost",
+    cost: (usd: string, partial: boolean): string => (partial ? "partial est. cost" : "est. cost at list prices"),
     perDay: "per active day",
     busiest: (date: string) => `busiest day, ${date}`,
     sessions: "sessions",
@@ -206,6 +214,7 @@ const zh: Strings = {
   locale: "zh-CN",
   other: { lang: "en", label: "English" },
   fmt: fmtZh,
+  money: (usd) => money(usd * CNY).replace("$", "¥"),
   days: (n) => `${n} 天`,
   shortDate: (d) => `${Number(d.slice(5, 7))}月${Number(d.slice(8, 10))}日`,
   longDate: (d) => `${d.slice(0, 4)}年${zh.shortDate(d)}`,
@@ -214,7 +223,11 @@ const zh: Strings = {
   ranks: ["好奇新手", "提示词学徒", "重度用户", "Token 巫师", "Token 泰坦", "奇点", "事件视界", "宇宙大爆炸"],
   card: {
     tokens: "Token",
-    badgeCost: (usd, partial) => `${partial ? "部分预估" : "预估"} ${usd}`,
+    kicker: (user) => `@${user} 的 AI 编程用量`,
+    rank: (title) => `等级：${title}`,
+    invite: "来看看你的 AI 编程用量",
+    about: "ccmap 统计 Claude Code、Codex、Grok 的用量并画成图",
+    badgeCost: (cost, partial) => `${partial ? "部分预估" : "预估"} ${cost}`,
     badgeStreak: (n) => `连续 ${n} 天`,
     sep: "，",
     colon: "：",
@@ -234,9 +247,9 @@ const zh: Strings = {
     rowSessions: "会话数",
     total: "预估合计",
     partialTotal: "部分预估",
-    atList: "按 API 标价计算",
-    estAtList: "预估费用，按 API 标价计算",
-    partialAtList: "部分预估费用，按 API 标价计算",
+    atList: `按 API 标价，$1 = ¥${CNY}`,
+    estAtList: "预估费用，按 API 标价折合人民币",
+    partialAtList: "部分预估费用，按 API 标价折合人民币",
     last60: "最近 60 天",
     last60bars: "最近 60 天，一天一条",
   },
@@ -252,8 +265,7 @@ const zh: Strings = {
     pageTitle: (user) => `${user} 的 AI 编程报告 | ccmap`,
     desc: (cost, v) => `${v.unpricedTokens ? "部分预估费用" : "预估费用"} ${cost}，活跃 ${v.activeDays} 天，当前连续 ${v.streak} 天。由 ccmap 统计 Claude、Codex、Grok 和 DeepSeek Harness 的用量。`,
     total: (period) => `Token，${period}`,
-    cost: "预估费用（按标价）",
-    partialCost: "部分预估费用",
+    cost: (usd, partial) => `${partial ? "部分预估" : "预估"}费用，折合 ${usd}`,
     perDay: "活跃日均用量",
     busiest: (date) => `单日最高，${date}`,
     sessions: "会话数",
@@ -283,7 +295,7 @@ const zh: Strings = {
     ctaTitle: "生成你自己的报告",
     cta: "免费开源。日志只在本机读取；只有执行 push 时才会上传每日 Token 数、费用、会话数和模型名称。",
     badge: "徽章",
-    disclaimer: "费用按公开标价估算。",
+    disclaimer: `费用按公开的美元标价估算，以 $1 = ¥${CNY} 折合人民币。`,
   },
   share: {
     title: "分享",

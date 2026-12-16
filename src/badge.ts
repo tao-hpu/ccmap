@@ -33,7 +33,8 @@ export function badgeParams(q: URLSearchParams, frame: { border: boolean; rounde
   return {
     style: q.get("style") === "city" ? "city" : "heatmap",
     metric: q.get("metric") === "cost" ? "cost" : "tokens",
-    theme: q.get("theme") || "claude",
+    // Badges from before `style` and `lang` existed keep their colours.
+    theme: q.get("theme") || (q.has("style") || q.has("lang") ? "thermal" : "claude"),
     weeks: clampWeeks(q.get("weeks") || 26),
     anim: knownAnim(q.get("anim")),
     lang: parseLang(q.get("lang")) ?? "en",

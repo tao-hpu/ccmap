@@ -28,7 +28,7 @@ function build(){
   $('preview').src=svg;
   var codex=(t==='codex'||t==='codex-dark'||t==='codex-light');
   var thermal=(t==='thermal'||t==='thermal-light');
-  var dark=codex?'codex-dark':thermal?'thermal':((t==='claude-light')?'claude':t);
+  var dark=codex?'codex-dark':thermal?'thermal':(t==='claude-light'?'claude':t==='github-light'?'github-dark':t);
   var light=codex?'codex-light':thermal?'thermal-light':((t==='claude'||t==='claude-light')?'claude-light':'github-light');
   setText('s-md','![my coding heatmap]('+svg+')');
   setText('s-pic','<div align="center">\\n  <picture>\\n    <source media="(prefers-color-scheme: dark)" srcset="'+U+dark+rest+'" />\\n    <source media="(prefers-color-scheme: light)" srcset="'+U+light+rest+'" />\\n    <img src="'+U+dark+rest+'" alt="coding heatmap" />\\n  </picture>\\n</div>');

@@ -117,13 +117,13 @@ export function ramp(c: Theme, t: number): string {
 
 // Registry name behind an alias or an unknown name.
 export const themeName = (name: string): string => {
-  const key = THEME_ALIASES[name] ?? name;
-  return THEMES[key] ? key : "github-dark";
+  const own = (o: object, key: string) => Object.prototype.hasOwnProperty.call(o, key); // not "constructor"
+  const key = own(THEME_ALIASES, name) ? THEME_ALIASES[name] : name;
+  return own(THEMES, key) ? key : "github-dark";
 };
 
 export function resolveTheme(name?: string): Theme {
-  const key = (name && (THEME_ALIASES[name] ?? name)) || "github-dark";
-  return THEMES[key] ?? THEMES["github-dark"];
+  return THEMES[themeName(name ?? "")];
 }
 
 const CELL = 11;
@@ -165,10 +165,10 @@ export function badgeHeader(
   W: number, c: Theme, L: Strings,
   o: { user?: string; tokens: number; cost: number; partial: boolean; streak: number; metric?: "tokens" | "cost" }
 ): string {
-  const usd = `$${Math.round(o.cost).toLocaleString("en-US")}`, tokens = L.fmt(o.tokens);
+  const cost = L.money(o.cost), tokens = L.fmt(o.tokens);
   const byCost = o.metric === "cost", costName = o.partial ? L.card.partialCost : L.card.cost;
-  const [lead, unit] = byCost ? [usd, costName] : [tokens, L.card.tokens];
-  const rest = `${byCost ? `${tokens} ${L.card.tokens}` : L.card.badgeCost(usd, o.partial)} · ${L.card.badgeStreak(o.streak)}`;
+  const [lead, unit] = byCost ? [cost, costName] : [tokens, L.card.tokens];
+  const rest = `${byCost ? `${tokens} ${L.card.tokens}` : L.card.badgeCost(cost, o.partial)} · ${L.card.badgeStreak(o.streak)}`;
   const size = 28, room = W - PAD * 2, right = W - PAD;
   // Below about 20 weeks only the figures fit.
   const wide = room > 250;
@@ -256,7 +256,7 @@ export function renderSVG(
     let tip = key;
     if (ds && ds.tokens > 0) {
       const split = SOURCES.filter((s) => (ds.bySource?.[s] ?? 0) > 0).map((s) => `${s} ${L.fmt(ds.bySource[s])}`).join(" / ");
-      tip = L.heat.tip(key, L.fmt(ds.tokens), `$${ds.cost.toFixed(2)}`, !!ds.unpricedTokens, split, ds.sessions?.size ?? 0);
+      tip = L.heat.tip(key, L.fmt(ds.tokens), L.money(ds.cost), !!ds.unpricedTokens, split, ds.sessions?.size ?? 0);
     }
     // cascade animates every cell (the grid "grows in"); wave/ember only lit cells
     const animated = anim === "cascade" ? true : anim !== "none" && lv >= 0;
