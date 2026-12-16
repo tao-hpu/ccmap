@@ -1,5 +1,5 @@
 import { SOURCES } from "./sources.js";
-import { mix, ramp, resolveTheme, type Theme } from "./render.js";
+import { animCss, badgeFrame, badgeHeader, badgeWidth, mix, ramp, resolveTheme, wordmark, type Theme } from "./render.js";
 import { qrMatrix } from "./qr.js";
 import { STRINGS, type Lang, type Strings } from "./i18n.js";
 import { escapeXml, fitSize, text, textMask, textWidth } from "./text.js";
@@ -43,6 +43,7 @@ interface Ctx {
   opts: CardOptions;
   L: Strings;
   tips?: boolean; // add hover titles (report page only)
+  rise?: boolean; // towers grow in one after another
   wide: boolean;
   dark: boolean;
   ink: string; // ramp colour with the most contrast against the background
@@ -56,17 +57,6 @@ function luminance(hex: string): number {
 }
 
 // ---- shared pieces --------------------------------------------------------
-
-function wordmark(x: number, y: number, size: number, c: Theme, accent: string, anchor: "start" | "end" = "start"): string {
-  const dot = size * 0.3, gap = size * 0.1;
-  const a = textWidth("cc", { face: "display", size }), b = textWidth("map", { face: "display", size });
-  const x0 = anchor === "end" ? x - (a + b + dot + gap * 2) : x;
-  return (
-    text(x0, y, "cc", { face: "display", size, fill: c.text }) +
-    `<rect x="${P(x0 + a + gap)}" y="${P(y - size * 0.4)}" width="${P(dot)}" height="${P(dot)}" fill="${accent}"/>` +
-    text(x0 + a + dot + gap * 2, y, "map", { face: "display", size, fill: c.text })
-  );
-}
 
 function qr(url: string, x: number, y: number, size: number, paper = "#ffffff"): string {
   const m = qrMatrix(url, 1);
@@ -134,7 +124,7 @@ function startOfRun(days: ReportDay[], last: string): string {
   return start;
 }
 
-interface Plan { x: number; y: number; width: number; tall: number; slope: number; depth: number; clear: [number, number]; top: number } // clear: towers left of x stay below y; top: highest label position
+interface Plan { x: number; y: number; width: number; tall: number; slope: number; depth: number; clear: [number, number]; top: number; quiet?: boolean } // clear: towers left of x stay below y; top: highest label position; quiet: no peak label
 
 // The days a skyline shows: whole weeks, Sunday first, ending with the period.
 function cityDays(k: Ctx): { weeks: number; days: ReportDay[] } {
@@ -205,7 +195,7 @@ function skyline(k: Ctx, plan: Plan): string {
       poly([pt(a[0], b[1]), pt(b[0], b[1]), pt(b[0], b[1], h), pt(a[0], b[1], h)], `url(#f${id})`) +
       poly([pt(b[0], b[1]), pt(b[0], a[1]), pt(b[0], a[1], h), pt(b[0], b[1], h)], `url(#s${id})`) +
       poly([pt(a[0], a[1], h), pt(b[0], a[1], h), pt(b[0], b[1], h), pt(a[0], b[1], h)], veil(towerColors(c, dark, s)[0]));
-    towers += k.tips ? `<g class="tw"><title>${k.L.dayTip(k.L.longDate(day.date), k.L.fmt(day.tokens), money(day.cost), !!day.unpricedTokens)}</title>${g}</g>` : g;
+    towers += k.rise ? `<g class="g" style="animation-delay:${(i * 0.006).toFixed(2)}s">${g}</g>` : k.tips ? `<g class="tw"><title>${k.L.dayTip(k.L.longDate(day.date), k.L.fmt(day.tokens), money(day.cost), !!day.unpricedTokens)}</title>${g}</g>` : g;
     if (!dim && v.peak && day.date === v.peak.date) {
       const [x, y] = pt(w + 0.5, q + 0.5, h);
       peak = { x, y, day };
@@ -223,7 +213,7 @@ function skyline(k: Ctx, plan: Plan): string {
     defs += `<linearGradient id="f${id}" x1="0" y1="0" x2="0" y2="1">${stops(lit)}</linearGradient><linearGradient id="s${id}" x1="0" y1="0" x2="0" y2="1">${stops(shaded)}</linearGradient>`;
   }
   let callout = "";
-  if (peak) {
+  if (peak && !plan.quiet) {
     const { x, y, day } = peak as { x: number; y: number; day: ReportDay };
     const size = k.wide ? 17 : 22;
     let ty = y - (k.wide ? 34 : 46);
@@ -514,6 +504,25 @@ export function renderSkyline(d: ReportData, opts: CardOptions = {}): string {
   const W = 1120, H = 430;
   const k = { ...context(d, opts, W, H), tips: true };
   return `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="${k.L.cityLabel}">${skyline(k, { x: 6, y: 170, width: 1108, tall: 320, slope: 0.17, depth: 0.62, clear: [W, 56], top: 0 })}</svg>`;
+}
+
+// The skyline as a README badge, as wide as the heatmap badge of the same span.
+// Drawn at 1.5x and scaled down, which keeps the peak label at a readable size.
+export function renderCityBadge(d: ReportData, o: { theme: string; weeks: number; lang: Lang; anim: string; border: boolean; rounded: boolean }): string {
+  const Z = 1.5, w = badgeWidth(o.weeks), W = w * Z, width = W - 32 * Z;
+  // The height follows from the city: header, peak label, towers, sloping ground.
+  const slope = 0.17, depth = 0.62, quiet = o.weeks < 18; // too narrow for the label
+  const unit = width / (o.weeks + 7 * depth);
+  const clear = (quiet ? 68 : 102) * Z, tall = Math.min(190, width * 0.3);
+  const k = { ...context(d, { theme: o.theme, lang: o.lang, weeks: o.weeks }, W, W), wide: true, rise: o.anim !== "none" };
+  const { days } = cityDays(k), max = Math.max(1, ...days.map((x) => x.tokens));
+  const drop = (week: number, day: number) => unit * (week * slope + day * depth * 0.62);
+  // Set the ground so that the highest roof touches `clear`.
+  const y = clear + Math.max(0, ...days.map((x, i) => Math.sqrt(x.tokens / max) * tall - drop(Math.floor(i / 7), i % 7)));
+  const h = Math.ceil((y + drop(o.weeks, 7)) / Z) + 16;
+  const city = skyline(k, { x: 16 * Z, y, width, tall, slope, depth, clear: [W, clear], top: 62 * Z, quiet });
+  const t = k.d.totals;
+  return badgeFrame(w, h, k.c, o, `${k.rise ? animCss("rise") : ""}${badgeHeader(w, k.c, k.L, { user: d.user, tokens: t.tokens, cost: t.cost, partial: !!t.unpricedTokens, streak: t.streak })}<g transform="scale(${(1 / Z).toFixed(5)})">${city}</g>`);
 }
 
 // Input for the turning version of the same city, see city.ts.

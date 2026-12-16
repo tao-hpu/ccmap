@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+import { BADGE_STYLES, clampWeeks, renderBadge, type BadgeStyle } from "./badge.js";
 import { LANGS, parseLang, type Lang } from "./i18n.js";
 import { writeFileSync, readFileSync, existsSync, unlinkSync, mkdirSync } from "node:fs";
 import { randomBytes } from "node:crypto";
@@ -8,7 +9,7 @@ import { createInterface } from "node:readline";
 import { fileURLToPath } from "node:url";
 import { dirname, join } from "node:path";
 import { scan, currentStreak, SOURCES, type ScanResult } from "./parse.js";
-import { renderSVG, resolveTheme } from "./render.js";
+import { resolveTheme } from "./render.js";
 import { renderReport } from "./report.js";
 import { CARD_SHAPES, CARD_SIZE, CARD_STYLES, renderCard, type CardShape, type CardStyle } from "./cards.js";
 import { fmt, money, parsePeriod, viewOf } from "./stats.js";
@@ -317,21 +318,19 @@ function retentionNote(res: ScanResult, cfg: Config) {
 function cmdRender(cfg: Config, args: string[]) {
   const out = argVal(args, "--out") ?? "ccmap.svg";
   const metric = (argVal(args, "--metric") as "tokens" | "cost") ?? cfg.metric ?? "tokens";
-  const weeks = Number(argVal(args, "--weeks") ?? cfg.weeks ?? 26);
+  const weeks = clampWeeks(argVal(args, "--weeks") ?? cfg.weeks ?? 26);
+  const style = oneOf<BadgeStyle>(args, "--style", BADGE_STYLES);
+  // A badge usually goes into an English README, so the locale does not decide.
+  const lang = argVal(args, "--lang") ? langArg(args) : "en";
   const theme = argVal(args, "--theme") ?? cfg.theme ?? "claude";
   const anim = argVal(args, "--anim") ?? "none";
   // default: no border, square corners (opt in with --border / --rounded;
   // --hide-border kept as a no-op alias since border is now off by default)
   const border = args.includes("--border");
   const rounded = args.includes("--rounded");
-  const res = scanLocal(cfg);
-  const svg = renderSVG(
-    res.days,
-    { totalTokens: res.totalTokens, totalCost: res.totalCost, streak: currentStreak(res.days), unpricedTokens: res.unpricedTokens },
-    { weeks, metric, theme, anim, border, rounded, title: cfg.user ? `${cfg.user} · coding heatmap` : "Coding heatmap" }
-  );
+  const svg = renderBadge({ ...buildPayload(scanLocal(cfg), cfg), user: cfg.user }, { style, metric, weeks, theme, anim, lang, border, rounded });
   writeFileSync(out, svg);
-  console.log(`wrote ${out}  (${metric}, ${weeks}w, ${theme})`);
+  console.log(`wrote ${out}  (${style}, ${style === "city" ? "tokens" : metric}, ${weeks}w, ${theme})`);
 }
 
 function cmdReport(cfg: Config, args: string[]) {
@@ -729,7 +728,8 @@ Usage:
              [--period <p>] [--theme <name>] [--lang en|zh] [--out card.png]
                                    Save a share card as PNG or SVG (no upload)
                                    <p> is 7d, 30d, 90d, year, all, or a year such as 2026
-  ccmap render [--out f.svg]       Render a heatmap SVG locally
+  ccmap render [--out f.svg]       Render a badge SVG locally
+                [--style heatmap|city] [--lang en|zh]
                 [--metric tokens|cost] [--weeks 26] [--border] [--rounded] (both opt-in)
                 [--theme ${THEME_HELP}]
                 [--anim none|ember|wave|cascade]

@@ -50,6 +50,8 @@ const en = {
   ranks: ["Curious Tinkerer", "Prompt Apprentice", "Power User", "Token Wizard", "Token Titan", "Singularity", "Event Horizon", "Big Bang"],
   card: {
     tokens: "tokens",
+    badgeCost: (usd: string, partial: boolean) => `${usd} ${partial ? "partial est." : "est."}`,
+    badgeStreak: (n: number) => `${n}-day streak`,
     sep: ", ",
     colon: ": ",
     cost: "est. cost",
@@ -81,7 +83,6 @@ const en = {
   heat: {
     tip: (key: string, tokens: string, cost: string, partial: boolean, split: string, sessions: number) =>
       `${key} · ${[`${tokens} tok`, `${cost}${partial ? " (partial estimate)" : ""}`, split, sessions ? `${sessions} sessions` : ""].filter(Boolean).join(" · ")}`,
-    sub: (tokens: string, cost: string, partial: boolean, streak: number) => `${tokens} tokens · ${cost}${partial ? " (partial)" : ""} · 🔥 ${streak}d streak`,
   },
   report: {
     pageTitle: (user: string) => `${user}, coding report by ccmap`,
@@ -140,7 +141,8 @@ const en = {
     copy: "Copy",
     text: (tokens: string, v: View) =>
       `${tokens} tokens of AI coding ${v.period === "all" ? "so far" : isYear(v.period) ? `in ${v.period}` : `in the ${en.period(v.period)}`}, ${v.activeDays} active day${v.activeDays === 1 ? "" : "s"}.`,
-    embed: "Embed the heatmap badge",
+    embed: "Embed a badge in your README",
+    badgeStyles: { heatmap: "Heatmap", city: "City" },
     theme: "Theme",
     animation: "Animation",
     metric: "Metric",
@@ -212,6 +214,8 @@ const zh: Strings = {
   ranks: ["好奇新手", "提示词学徒", "重度用户", "Token 巫师", "Token 泰坦", "奇点", "事件视界", "宇宙大爆炸"],
   card: {
     tokens: "Token",
+    badgeCost: (usd, partial) => `${partial ? "部分预估" : "预估"} ${usd}`,
+    badgeStreak: (n) => `连续 ${n} 天`,
     sep: "，",
     colon: "：",
     cost: "预估费用",
@@ -243,7 +247,6 @@ const zh: Strings = {
   heat: {
     tip: (key, tokens, cost, partial, split, sessions) =>
       [`${key}：${tokens} Token`, `${cost}${partial ? "（部分预估）" : ""}`, split, sessions ? `${sessions} 个会话` : ""].filter(Boolean).join("，"),
-    sub: (tokens, cost, partial, streak) => `${tokens} Token · ${cost}${partial ? "（部分预估）" : ""} · 🔥 连续 ${streak} 天`,
   },
   report: {
     pageTitle: (user) => `${user} 的 AI 编程报告 | ccmap`,
@@ -300,7 +303,8 @@ const zh: Strings = {
     link: "以这张图为预览的链接",
     copy: "复制",
     text: (tokens, v) => `${v.period === "all" ? "到目前为止" : isYear(v.period) ? `${v.period} 年` : zh.period(v.period)}，我用 AI 编程消耗了 ${tokens} Token，活跃 ${v.activeDays} 天。`,
-    embed: "嵌入热力图徽章",
+    embed: "把徽章放进 README",
+    badgeStyles: { heatmap: "热力图", city: "城市" },
     theme: "主题",
     animation: "动画",
     metric: "指标",

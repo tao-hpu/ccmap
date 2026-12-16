@@ -14,12 +14,15 @@ function $(id){return document.getElementById(id)}
 function setText(id,v){$(id).textContent=v}
 function build(){
   var t=$('t').value,a=$('a').value,m=$('m').value,w=$('w').value,bd=$('bd').checked,rd=$('rd').checked;
-  var rest='';
+  var city=$('b').value==='city';
+  $('m').disabled=city; // towers always show tokens
+  var rest=city?'&style=city':'';
   if(a!=='none')rest+='&anim='+a;
-  if(m!=='tokens')rest+='&metric='+m;
+  if(m!=='tokens'&&!city)rest+='&metric='+m;
   if(w!=='26')rest+='&weeks='+w;
   if(bd)rest+='&border=true';
   if(rd)rest+='&rounded=true';
+  if(LANG==='zh')rest+='&lang=zh';
   var U=BASE+'/u/'+USER+'.svg?theme=';
   var svg=U+t+rest;
   $('preview').src=svg;
@@ -137,6 +140,7 @@ export function embedSection(L: Strings): string {
   const S = L.share;
   return `<details class="embed"><summary>${S.embed}</summary>
     <div class="ctl">
+      <label>${S.design} <select id="b" oninput="build()"><option value="heatmap">${S.badgeStyles.heatmap}</option><option value="city">${S.badgeStyles.city}</option></select></label>
       <label>${S.theme} <select id="t" oninput="build()">${options(THEME_NAMES, "thermal")}</select></label>
       <label>${S.animation} <select id="a" oninput="build()"><option>none</option><option>ember</option><option>wave</option><option>cascade</option></select></label>
       <label>${S.metric} <select id="m" oninput="build()"><option>tokens</option><option>cost</option></select></label>

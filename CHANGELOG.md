@@ -22,6 +22,8 @@ package version (each release is tagged `vX.Y.Z` in git).
 - Report page: share panel (download, copy, system share, post on X), period
   switch, light/dark switch, and a chart of which models ran in which weeks.
 - `?card=`, `?shape=` and `?period=` on `/u/:user`, `.svg` and `.png`.
+- Badges: a city design (`style=city`), Chinese (`lang=zh`), and `--style` and
+  `--lang` on `ccmap render`.
 - Home page with sample cards, and a page for names that have no report yet.
 - Themes `thermal` and `thermal-light`.
 - Two ranks above Singularity: Event Horizon (32B tokens) and Big Bang (128B).
@@ -35,7 +37,10 @@ package version (each release is tagged `vX.Y.Z` in git).
 - Servers keep 1,500 days per user, up from 400, so past calendar years stay whole.
 - `push` uploads token counts per model per day. Before, model counts were
   uploaded as a total only. Cards for a period need this.
-- Costs on badges have thousands separators.
+- Badges have a new header: total, cost and streak on the left, name on the right.
+  Text is drawn as outlines, so it looks the same everywhere. Heatmap badges are
+  13 px taller; existing URLs and themes still work. `metric=cost` leads with the cost.
+- Animated badges stay still when the system asks for reduced motion.
 
 ### Fixed
 

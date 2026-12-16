@@ -17,13 +17,14 @@ import { createServer, IncomingMessage, ServerResponse } from "node:http";
 import { createHash } from "node:crypto";
 import { readFileSync, writeFileSync, renameSync, mkdirSync } from "node:fs";
 import { dirname } from "node:path";
-import { renderSVG } from "./render.js";
+import { badgeParams, renderBadge } from "./badge.js";
+import { badgeWidth } from "./render.js";
 import { renderReport } from "./report.js";
 import { CARD_SIZE, isCardStyle, renderCard } from "./cards.js";
 import { parseLang, preferredLang } from "./i18n.js";
 import { cardParams, renderHome, renderMissing, renderSampleCard } from "./landing.js";
 import { svgToPng } from "./raster.js";
-import { MAX_DAYS, stored, type ReportData } from "./stats.js";
+import { MAX_DAYS, stored } from "./stats.js";
 
 const PORT = Number(process.env.PORT || 3006);
 const DATA = process.env.CCMAP_DATA || "./ccmap-data.json";
@@ -124,23 +125,6 @@ function bearer(req: IncomingMessage): string {
   return a.startsWith("Bearer ") ? a.slice(7) : "";
 }
 
-// Build the Map shape renderSVG expects from a stored payload.
-function daysToMap(p: ReportData): Map<string, any> {
-  const m = new Map<string, any>();
-  for (const d of p.days) {
-    m.set(d.date, {
-      date: d.date,
-      tokens: d.tokens,
-      cost: d.cost,
-      unpricedTokens: d.unpricedTokens,
-      bySource: { claude: d.claude, codex: d.codex, grok: d.grok ?? 0, deepseek: d.deepseek ?? 0 },
-      byModel: {},
-      sessions: new Set(),
-    });
-  }
-  return m;
-}
-
 // ---- handlers ----
 async function handleClaim(req: IncomingMessage, res: ServerResponse): Promise<void> {
   if (INVITE && req.headers["x-invite"] !== INVITE) return json(res, { error: "invite required" }, 403);
@@ -195,20 +179,9 @@ function handleBadge(user: string, url: URL, res: ServerResponse, origin: string
     const svg = renderCard({ user, totals: p.totals, byModel: p.byModel, days: p.days }, { ...cardParams(url.searchParams), origin });
     return send(res, 200, svg, SVG_HEADERS);
   }
-  const metric = (url.searchParams.get("metric") as "tokens" | "cost") || "tokens";
-  const theme = url.searchParams.get("theme") || "claude";
-  const weeks = Number(url.searchParams.get("weeks") || 26);
-  // default: no border, square corners (?border=true / ?rounded=true to add).
-  // legacy ?hide_border= still understood but moot now that border is off by default.
-  const border = url.searchParams.get("border") === "true";
-  const rounded = url.searchParams.get("rounded") === "true";
-  const anim = url.searchParams.get("anim") || "none";
-  const svg = renderSVG(
-    daysToMap(p),
-    { totalTokens: p.totals.tokens, totalCost: p.totals.cost, streak: p.totals.streak, unpricedTokens: p.totals.unpricedTokens },
-    { metric, theme, weeks, anim, border, rounded, title: `${user} · coding heatmap` }
-  );
-  send(res, 200, svg, SVG_HEADERS);
+  // Default: no border, square corners (?border=true / ?rounded=true to add).
+  const q = url.searchParams;
+  send(res, 200, renderBadge(p, badgeParams(q, { border: q.get("border") === "true", rounded: q.get("rounded") === "true" })), SVG_HEADERS);
 }
 
 // Build the public origin, honoring the reverse proxy's X-Forwarded-Proto so
@@ -244,23 +217,20 @@ async function handlePng(req: IncomingMessage, user: string, url: URL, res: Serv
   const o = cardParams(url.searchParams);
   const origin = originOf(req, url);
   // `v` only busts remote caches; leave it out so it can't split ours.
-  const badgeTheme = url.searchParams.get("theme") || "claude";
-  const key = JSON.stringify([user, p.generatedAt, new Date().toDateString(), badge ? badgeTheme : o, origin]);
+  const q = url.searchParams;
+  const b = { ...badgeParams(q, { border: q.get("border") === "true", rounded: q.get("rounded") === "true" }), anim: "none" };
+  const key = JSON.stringify([user, p.generatedAt, new Date().toDateString(), badge ? b : o, origin]);
   try {
-    await sendPng(res, key, badge ? 1200 : CARD_SIZE[o.shape][0], () =>
+    await sendPng(res, key, badge ? Math.min(1200, badgeWidth(b.weeks) * 3) : CARD_SIZE[o.shape][0], () =>
       badge
-        ? renderSVG(
-            daysToMap(p),
-            { totalTokens: p.totals.tokens, totalCost: p.totals.cost, streak: p.totals.streak, unpricedTokens: p.totals.unpricedTokens },
-            { metric: "tokens", theme: badgeTheme, weeks: 26, title: `${user} · coding heatmap`, outline: true }
-          )
+        ? renderBadge(p, b)
         : renderCard({ user, totals: p.totals, byModel: p.byModel, days: p.days }, { ...o, origin })
     );
   } catch (e) {
     console.error(`png failed for ${user}: ${(e as Error).message}`);
     // rasterizer unavailable: degrade to the SVG so the route never hard-fails
-    const q = new URLSearchParams(badge ? { theme: badgeTheme } : { card: o.style, shape: o.shape, theme: o.theme, period: o.period, lang: o.lang });
-    res.writeHead(302, { location: `/u/${encodeURIComponent(user)}.svg?${q}` });
+    const to = new URLSearchParams(badge ? { theme: b.theme, style: b.style, weeks: String(b.weeks), metric: b.metric, lang: b.lang, ...(b.border ? { border: "true" } : {}), ...(b.rounded ? { rounded: "true" } : {}) } : { card: o.style, shape: o.shape, theme: o.theme, period: o.period, lang: o.lang });
+    res.writeHead(302, { location: `/u/${encodeURIComponent(user)}.svg?${to}` });
     res.end();
   }
 }

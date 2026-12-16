@@ -2,6 +2,7 @@ import { mix, ramp, renderSVG, resolveTheme, themeName } from "./render.js";
 import { SOURCES, type Source } from "./sources.js";
 import { CARD_STYLES, citySpec, isCardStyle, renderCard, renderSkyline, type CardStyle } from "./cards.js";
 import { CITY_JS } from "./city.js";
+import { daysToMap } from "./badge.js";
 import { embedSection, SHARE_JS, studioSection, type StudioPeriod } from "./share.js";
 import { FONT_CSS } from "./webfonts.js";
 import { STRINGS, type Lang, type Strings } from "./i18n.js";
@@ -474,14 +475,7 @@ export function renderReport(input: ReportData, opts: ReportOptions = {}): strin
     return q.size ? `?${q}` : "";
   };
 
-  const daysMap = new Map<string, any>();
-  for (const x of d.days)
-    daysMap.set(x.date, {
-      date: x.date, tokens: x.tokens, cost: x.cost, unpricedTokens: x.unpricedTokens,
-      bySource: Object.fromEntries(ENGINES.map((e) => [e.key, x[e.key] ?? 0])),
-      byModel: {}, sessions: { size: x.sessions ?? 0 },
-    });
-  const heat = renderSVG(daysMap, { totalTokens: d.totals.tokens, totalCost: d.totals.cost, streak: d.totals.streak, unpricedTokens: d.totals.unpricedTokens }, { theme, lang, weeks: 53, anim: "none", border: false, title: "" });
+  const heat = renderSVG(daysToMap(d), { totalTokens: d.totals.tokens, totalCost: d.totals.cost, streak: d.totals.streak }, { theme, lang, weeks: 53, header: false });
 
   const longest = Math.max(v.streak, viewOf(d, "all", opts.now).longest); // stored days can be cut short
   const last = lastDayOf(d.days, opts.now);
@@ -561,7 +555,7 @@ ${REPORT_CSS}</style></head><body><div class="wrap">
   ${opts.share ? `<section class="cta"><div><h2>${R.ctaTitle}</h2><p>${R.cta}</p></div>${installBox(L)}</section>` : ""}
   </main>
   <div id="tip" class="tip" role="status"></div>
-  <footer><a href="${GITHUB}">GitHub</a><a href="https://www.npmjs.com/package/@tao-hpu/ccmap">npm</a>${opts.origin ? `<a href="${esc(pageUrl)}.svg">${R.badge}</a>` : ""}<span>${R.disclaimer}</span></footer>
+  <footer><a href="${GITHUB}">GitHub</a><a href="https://www.npmjs.com/package/@tao-hpu/ccmap">npm</a>${opts.origin ? `<a href="${esc(pageUrl)}.svg${lang === "zh" ? "?lang=zh" : ""}">${R.badge}</a>` : ""}<span>${R.disclaimer}</span></footer>
 </div>
 <script>const T=${js(L.js)};${opts.share ? `const BASE=${js(opts.origin || "https://YOUR-CCMAP-HOST")},USER=${js(user)},LANG=${js(outside ?? "")},PNG=${!!opts.png};${SHARE_JS}` : ""}const CITY=${js(citySpec(d, { theme, lang, period: v.period, now: opts.now }))};${CITY_JS}${TOOLTIP_JS}</script>
 </body></html>`;

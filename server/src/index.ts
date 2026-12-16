@@ -1,9 +1,9 @@
-import { renderSVG } from "../../src/render.js";
+import { badgeParams, renderBadge } from "../../src/badge.js";
 import { renderReport } from "../../src/report.js";
 import { isCardStyle, renderCard } from "../../src/cards.js";
 import { parseLang, preferredLang, type Lang } from "../../src/i18n.js";
 import { cardParams, renderHome, renderMissing, renderSampleCard } from "../../src/landing.js";
-import { MAX_DAYS, stored, type ReportData } from "../../src/stats.js";
+import { MAX_DAYS, stored } from "../../src/stats.js";
 
 export interface Env {
   USERS: KVNamespace;
@@ -51,23 +51,6 @@ function json(data: unknown, status = 200): Response {
     status,
     headers: { "content-type": "application/json" },
   });
-}
-
-// Build the Map shape renderSVG expects from a stored payload.
-function daysToMap(p: ReportData): Map<string, any> {
-  const m = new Map<string, any>();
-  for (const d of p.days) {
-    m.set(d.date, {
-      date: d.date,
-      tokens: d.tokens,
-      cost: d.cost,
-      unpricedTokens: d.unpricedTokens,
-      bySource: { claude: d.claude, codex: d.codex, grok: d.grok ?? 0, deepseek: d.deepseek ?? 0 },
-      byModel: {},
-      sessions: new Set(),
-    });
-  }
-  return m;
 }
 
 // Claim a username. Stores sha256(key) under auth:<user>. Idempotent for the holder.
@@ -134,18 +117,8 @@ async function handleBadge(user: string, url: URL, env: Env): Promise<Response> 
     return new Response(svg, { headers: SVG_HEADERS });
   }
 
-  const metric = (url.searchParams.get("metric") as "tokens" | "cost") || "tokens";
-  const theme = url.searchParams.get("theme") || "claude";
-  const weeks = Number(url.searchParams.get("weeks") || 26);
-  const hideBorder = url.searchParams.get("hide_border") === "true";
-  const anim = url.searchParams.get("anim") || "none";
-
-  const svg = renderSVG(
-    daysToMap(p),
-    { totalTokens: p.totals.tokens, totalCost: p.totals.cost, streak: p.totals.streak, unpricedTokens: p.totals.unpricedTokens },
-    { metric, theme, weeks, anim, border: !hideBorder, title: `${user} · coding heatmap` }
-  );
-  return new Response(svg, { headers: SVG_HEADERS });
+  const q = url.searchParams;
+  return new Response(renderBadge(p, badgeParams(q, { border: q.get("hide_border") !== "true", rounded: false })), { headers: SVG_HEADERS });
 }
 
 const langFixed = (url: URL) => !!parseLang(url.searchParams.get("lang"));

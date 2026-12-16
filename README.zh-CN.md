@@ -45,11 +45,20 @@ ccmap card --lang zh --style receipt --period 30d     # 最近 30 天的小票
 也可以在报告页的「分享」里选款式、版式、时间范围和配色，然后下载、复制，或发到 X 和微博；
 或者直接用网址：`/u/<用户名>.png?card=receipt&shape=portrait&lang=zh`。
 
+## README 徽章
+
+```md
+![AI 编程用量](https://ccmap.fim.ai/u/<用户名>.svg?lang=zh)
+```
+
+徽章有热力图（默认）和城市（`style=city`）两款。报告页的「把徽章放进 README」可以选款式、主题、动画和周数，
+并生成跟随浅色、深色模式切换的代码。
+
 ## 语言
 
 - **网页**：默认跟随浏览器语言，右上角可以切换。网址里带 `lang=zh` 或 `lang=en` 时以网址为准。
 - **图片网址**：默认英文，加 `lang=zh` 为中文。在中文报告页复制的链接已带上这个参数。
-- **命令行**：`ccmap card` 和 `ccmap report` 用 `--lang zh` 或 `--lang en` 指定；不指定时跟随终端的语言环境。
+- **命令行**：`ccmap render` 默认英文，加 `--lang zh` 为中文。`ccmap card` 和 `ccmap report` 用 `--lang zh` 或 `--lang en` 指定；不指定时跟随终端的语言环境。
 
 中文图里的数字以「万」「亿」为单位，1 亿等于 100M。
 
@@ -60,7 +69,7 @@ ccmap card --lang zh --style receipt --period 30d     # 最近 30 天的小票
 | `ccmap scan [--period …] [--json]` | 汇总本机用量：Token、预估费用、连续天数、模型占比。 |
 | `ccmap card [--style …] [--shape …] [--period …] [--theme …] [--lang …] [--out card.png]` | 保存分享图，支持 PNG 和 SVG。 |
 | `ccmap report [--out f.html] [--period …] [--theme …] [--lang …]` | 在本机生成完整的 HTML 报告。 |
-| `ccmap render [--out f.svg]` | 在本机生成热力图 SVG。 |
+| `ccmap render [--style heatmap\|city] [--lang …] [--out f.svg]` | 在本机生成徽章 SVG。 |
 | `ccmap push [--user <用户名>]` | 发布报告页和徽章，首次执行会登记用户名。 |
 | `ccmap start` / `ccmap stop` / `ccmap status` | 开启、关闭、查看每日自动发布。 |
 | `ccmap config` | 查看或修改 `~/.ccmap/config.json` 里的设置。 |

@@ -1,22 +1,26 @@
 import { SOURCES, type DayStat } from "./sources.js";
-import { text as outlined } from "./text.js";
-import { STRINGS, type Lang } from "./i18n.js";
+import { text, textWidth } from "./text.js";
+import { STRINGS, type Lang, type Strings } from "./i18n.js";
 
 export interface RenderOptions {
   weeks?: number; // how many weeks back to show
   metric?: "tokens" | "cost"; // what the color intensity represents
-  title?: string;
+  user?: string; // shown as @user
+  header?: boolean; // false: the bare grid, for the report page
   theme?: string; // named theme, see THEMES
   border?: boolean; // draw the card border (default false; ?border=true to add)
   rounded?: boolean; // round the card + cell corners (default false = square; ?rounded=true)
-  outline?: boolean; // draw text as paths, for rasterizing without fonts
-  lang?: Lang; // labels and tooltips; badges stay in English
+  lang?: Lang;
   anim?: string; // "none" | "ember" | "wave" | "cascade"
 }
 
 // CSS animation injected into the SVG. Works as an <img> in GitHub READMEs
 // (SMIL/CSS animate; only <script> is stripped — so autonomous motion is fine).
-function animCss(anim: string): string {
+export function animCss(anim: string): string {
+  const css = keyframes(anim);
+  return css && css.replace("</style>", "@media(prefers-reduced-motion:reduce){.g{animation:none}}</style>");
+}
+function keyframes(anim: string): string {
   switch (anim) {
     case "wave":
       return `<style>.g{animation:cmw 2.6s ease-in-out infinite}@keyframes cmw{0%,100%{opacity:1}50%{opacity:.45}}</style>`;
@@ -24,6 +28,8 @@ function animCss(anim: string): string {
       return `<style>.g{transform-box:fill-box;transform-origin:center;animation:cme 1.9s ease-in-out infinite}@keyframes cme{0%,100%{opacity:.72}50%{opacity:1;filter:brightness(1.35)}}</style>`;
     case "cascade":
       return `<style>.g{transform-box:fill-box;transform-origin:center;animation:cmc .55s cubic-bezier(.2,.8,.2,1) both}@keyframes cmc{from{transform:scale(0);opacity:0}to{transform:scale(1);opacity:1}}</style>`;
+    case "rise":
+      return `<style>.g{transform-box:fill-box;transform-origin:50% 100%;animation:cmr .7s cubic-bezier(.2,.8,.2,1) both}@keyframes cmr{from{transform:scaleY(0)}to{transform:scaleY(1)}}</style>`;
     default:
       return "";
   }
@@ -128,11 +134,60 @@ function dateKey(d: Date): string {
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
 }
 
-function fmt(n: number): string {
-  if (n >= 1e9) return (n / 1e9).toFixed(1) + "B";
-  if (n >= 1e6) return (n / 1e6).toFixed(1) + "M";
-  if (n >= 1e3) return (n / 1e3).toFixed(1) + "k";
-  return String(Math.round(n));
+const P = (n: number) => String(Math.round(n * 10) / 10);
+
+export function wordmark(x: number, y: number, size: number, c: Theme, accent: string, anchor: "start" | "end" = "start"): string {
+  const dot = size * 0.3, gap = size * 0.1;
+  const a = textWidth("cc", { face: "display", size }), b = textWidth("map", { face: "display", size });
+  const x0 = anchor === "end" ? x - (a + b + dot + gap * 2) : x;
+  return (
+    text(x0, y, "cc", { face: "display", size, fill: c.text }) +
+    `<rect x="${P(x0 + a + gap)}" y="${P(y - size * 0.4)}" width="${P(dot)}" height="${P(dot)}" fill="${accent}"/>` +
+    text(x0 + a + dot + gap * 2, y, "map", { face: "display", size, fill: c.text })
+  );
+}
+
+// ---- badge frame, shared by the heatmap and city badges ---------------------
+export const PAD = 16;
+export const badgeWidth = (weeks: number) => PAD * 2 + weeks * STEP;
+
+// Background and border. All text inside is outlined, so a badge looks the same
+// in a browser, on GitHub and as a PNG.
+export function badgeFrame(W: number, H: number, c: Theme, o: { border?: boolean; rounded?: boolean }, body: string): string {
+  return `<svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${H}" viewBox="0 0 ${W} ${H}">
+  <rect x="0.5" y="0.5" width="${W - 1}" height="${H - 1}" rx="${o.rounded ? 8 : 0}" fill="${c.bg}"${o.border ? ` stroke="${c.border}"` : ""}/>
+  ${body}
+</svg>`;
+}
+
+// Lead figure with its unit, then the other figures; wordmark and name on the right.
+export function badgeHeader(
+  W: number, c: Theme, L: Strings,
+  o: { user?: string; tokens: number; cost: number; partial: boolean; streak: number; metric?: "tokens" | "cost" }
+): string {
+  const usd = `$${Math.round(o.cost).toLocaleString("en-US")}`, tokens = L.fmt(o.tokens);
+  const byCost = o.metric === "cost", costName = o.partial ? L.card.partialCost : L.card.cost;
+  const [lead, unit] = byCost ? [usd, costName] : [tokens, L.card.tokens];
+  const rest = `${byCost ? `${tokens} ${L.card.tokens}` : L.card.badgeCost(usd, o.partial)} · ${L.card.badgeStreak(o.streak)}`;
+  const size = 28, room = W - PAD * 2, right = W - PAD;
+  // Below about 20 weeks only the figures fit.
+  const wide = room > 250;
+  // Long names shrink a little, then lose their end.
+  let name = wide && o.user ? `@${o.user}` : "";
+  const nameRoom = room * 0.36, nameWidth = (s: string) => textWidth(s, { face: "monoBold", size: 9 });
+  if (nameWidth(name) > nameRoom) {
+    while (name && nameWidth(`${name}...`) > nameRoom) name = name.slice(0, -1);
+    name += "...";
+  }
+  const left = wide ? room * 0.6 : room;
+  const lw = textWidth(lead, { face: "display", size }), uw = textWidth(unit, { size: 11 });
+  const k = Math.min(1, (left - 7) / (lw + uw));
+  return (
+    text(PAD - 1, 35, lead, { face: "display", size: size * k, fill: c.text }) +
+    text(PAD - 1 + lw * k + 7, 35, unit, { size: 11 * k, fill: c.sub }) +
+    text(PAD, 53, rest, { size: 11, fit: left, fill: c.sub }) +
+    (wide ? wordmark(right, 28, 15, c, c.scale[3], "end") + (name ? text(right, 53, name, { face: "monoBold", size: 11, fit: nameRoom, anchor: "end", fill: c.text }) : "") : "")
+  );
 }
 
 // Render a GitHub-style contribution heatmap as a standalone SVG string.
@@ -143,12 +198,9 @@ export function renderSVG(
 ): string {
   const weeks = opts.weeks ?? 26;
   const L = STRINGS[opts.lang ?? "en"];
-  const num = opts.lang === "zh" ? L.fmt : fmt;
   const metric = opts.metric ?? "tokens";
   const c = resolveTheme(opts.theme);
-  const border = opts.border === true; // default: no border
   const cellR = opts.rounded ? 2 : 0; // default: square corners
-  const cardR = opts.rounded ? 8 : 0;
 
   // build grid ending today; columns = weeks, align so last column ends on today's weekday
   const today = new Date();
@@ -180,11 +232,11 @@ export function renderSVG(
     return 3;
   }
 
-  const padX = 16;
-  const padTop = 64;
-  const padBottom = 16;
-  const gridW = weeks * STEP;
-  const W = padX * 2 + gridW;
+  const header = opts.header !== false;
+  const padX = header ? PAD : 0;
+  const padTop = header ? 80 : 18;
+  const padBottom = header ? PAD - GAP : 0;
+  const W = header ? badgeWidth(weeks) : weeks * STEP - GAP;
   const H = padTop + 7 * STEP + padBottom;
 
   const anim = opts.anim ?? "none";
@@ -203,8 +255,8 @@ export function renderSVG(
     const y = padTop + row * STEP;
     let tip = key;
     if (ds && ds.tokens > 0) {
-      const split = SOURCES.filter((s) => (ds.bySource?.[s] ?? 0) > 0).map((s) => `${s} ${num(ds.bySource[s])}`).join(" / ");
-      tip = L.heat.tip(key, num(ds.tokens), `$${ds.cost.toFixed(2)}`, !!ds.unpricedTokens, split, ds.sessions?.size ?? 0);
+      const split = SOURCES.filter((s) => (ds.bySource?.[s] ?? 0) > 0).map((s) => `${s} ${L.fmt(ds.bySource[s])}`).join(" / ");
+      tip = L.heat.tip(key, L.fmt(ds.tokens), `$${ds.cost.toFixed(2)}`, !!ds.unpricedTokens, split, ds.sessions?.size ?? 0);
     }
     // cascade animates every cell (the grid "grows in"); wave/ember only lit cells
     const animated = anim === "cascade" ? true : anim !== "none" && lv >= 0;
@@ -225,13 +277,6 @@ export function renderSVG(
     cur2.setDate(cur2.getDate() + 1);
   }
 
-  const label = (x: number, y: number, size: number, fill: string, s: string, weight = "") =>
-    opts.outline
-      ? outlined(x, y, s.replace(/\p{Extended_Pictographic}\uFE0F?\s?/gu, ""), { size: size * 0.92, fill, face: weight ? "monoBold" : "mono" })
-      : `<text x="${x}" y="${y}" fill="${fill}" font-size="${size}"${weight}>${s}</text>`;
-  const title = opts.title ?? "Coding heatmap";
-  const sub = L.heat.sub(num(totals.totalTokens), `$${Math.round(totals.totalCost).toLocaleString("en-US")}`, !!totals.unpricedTokens, totals.streak);
-
   // month labels along the top
   const monthLabels: string[] = [];
   const cur3 = new Date(start);
@@ -245,7 +290,7 @@ export function renderSVG(
         lastLabelCol = cc;
         const x = padX + cc * STEP;
         monthLabels.push(
-          label(x, padTop - 6, 10, c.sub, L.monthName(dateKey(cur3)))
+          text(Math.min(x, W - textWidth(L.monthName(dateKey(cur3)), { size: 10 })), padTop - 6, L.monthName(dateKey(cur3)), { size: 10, fill: c.sub })
         );
       }
       cc++;
@@ -253,12 +298,8 @@ export function renderSVG(
     cur3.setDate(cur3.getDate() + 1);
   }
 
-  return `<svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${H}" viewBox="0 0 ${W} ${H}" font-family="-apple-system,Segoe UI,Helvetica,Arial,sans-serif">
-  ${animCss(anim)}
-  <rect x="0.5" y="0.5" width="${W - 1}" height="${H - 1}" rx="${cardR}" fill="${c.bg}"${border ? ` stroke="${c.border}"` : ""}/>
-  ${label(padX, 26, 15, c.text, title, ' font-weight="600"')}
-  ${label(padX, 46, 12, c.sub, sub)}
-  ${monthLabels.join("\n  ")}
-  ${cells.join("\n  ")}
-</svg>`;
+  const top = header
+    ? badgeHeader(W, c, L, { user: opts.user, tokens: totals.totalTokens, cost: totals.totalCost, partial: !!totals.unpricedTokens, streak: totals.streak, metric })
+    : "";
+  return badgeFrame(W, H, c, opts, [animCss(anim), top, ...monthLabels, ...cells].filter(Boolean).join("\n  "));
 }

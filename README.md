@@ -38,7 +38,7 @@ Don't want to install? `npx @tao-hpu/ccmap@latest scan` runs it once, always lat
 | --- | --- |
 | `ccmap scan [--period …] [--json]` | Summarize local usage (tokens, est. cost, streak, model mix) + terminal heatmap. `--json` prints the same numbers for scripts. |
 | `ccmap card [--style skyline\|mosaic\|receipt] [--shape wide\|portrait] [--period …] [--theme …] [--lang en\|zh] [--out card.png]` | Save a [share card](#share-cards) as PNG (or SVG, by file extension). |
-| `ccmap render [--out f.svg] [--theme …] [--anim ember\|wave\|cascade] [--metric tokens\|cost] [--weeks 26] [--border] [--rounded]` | Render a heatmap SVG locally. |
+| `ccmap render [--out f.svg] [--style heatmap\|city] [--lang en\|zh] [--theme …] [--anim ember\|wave\|cascade] [--metric tokens\|cost] [--weeks 26] [--border] [--rounded]` | Render a badge SVG locally. |
 | `ccmap report [--out f.html] [--period …] [--theme …] [--lang en\|zh]` | Render the full HTML report. |
 
 `--period` takes `7d`, `30d`, `90d`, `year`, `all` (default) or a calendar year such as `2026`.
@@ -284,9 +284,10 @@ Cards, reports and the home page come in English and Chinese. Chinese counts use
 
 - **Pages** follow the browser's language and have a switch; `?lang=en` or `?lang=zh` overrides it.
 - **Image URLs** are English unless `lang=zh` is given. Links copied from a Chinese report include it.
-- **CLI**: `--lang en|zh` on `card` and `report`; without it, the terminal's locale decides.
+- **CLI**: `--lang en|zh` on `card` and `report`; without it, the terminal's locale decides. `render` takes
+  it too, but is English unless told otherwise.
 
-Badges are in English. All wording is in `src/i18n.ts`. Card text is drawn from embedded
+Badges are English unless `lang=zh` is given. All wording is in `src/i18n.ts`. Card text is drawn from embedded
 outlines, so after changing a Chinese card string run `scripts/build-fonts.py`.
 
 ## Your report page & badge
@@ -306,14 +307,17 @@ Grab the badge SVG from there, or embed it directly (GitHub renders SVG natively
 | param | values | default |
 | --- | --- | --- |
 | `theme` | `thermal` `thermal-light` `claude` `claude-light` `codex` `codex-dark` `codex-light` `github-dark` `github-light` `tokyo-night` `dracula` `nord` (`codex` selects `codex-light`; `dark`/`light` are aliases) | `claude` |
-| `metric` | `tokens` `cost` | `tokens` |
-| `weeks` | `1..53` | `26` |
+| `style` | `heatmap` `city` (the 3D skyline) | `heatmap` |
+| `lang` | `en` `zh` | `en` |
+| `metric` | `tokens` `cost`; heatmap only | `tokens` |
+| `anim` | `none` `ember` `wave` `cascade`; on the city any of them makes the towers rise once | `none` |
+| `weeks` | `1..214` | `26` |
 | `border` | `true` `false` | `false` on Node; ignored by Worker |
 | `rounded` | `true` `false` | `false` on Node; ignored by Worker |
 | `hide_border` | `true` disables the Worker border | `false` |
 
 Reports and share cards default to `thermal`; the embeddable badge still defaults to
-`claude`, so existing README badges keep their look.
+`claude`, so existing README badges keep their colors.
 
 Add themes by editing the `THEMES` registry in `src/render.ts` — each is just a
 palette, instantly available as `?theme=<name>`.
