@@ -1,3 +1,4 @@
+import { badgeParams, renderBadge } from "./badge.js";
 import { SOURCES } from "./sources.js";
 import { CARD_STYLES, CARD_SHAPES, isCardStyle, renderCard, type CardShape } from "./cards.js";
 import { DEFAULT_THEME, INSTALL_CSS, installBox, pageStyle, wordmark } from "./report.js";
@@ -48,8 +49,27 @@ export function renderSampleCard(q: URLSearchParams, origin: string): string {
   return renderCard(sampleData(), { ...cardParams(q), origin, published: false });
 }
 
-const COPY_JS = `function copy(id,b){navigator.clipboard.writeText(document.getElementById(id).textContent).then(function(){b.textContent=T.copied;setTimeout(function(){b.textContent=T.copy},1600)})}`;
+const COPY_JS = `function copy(id,b){function say(t){b.textContent=t;setTimeout(function(){b.textContent=T.copy},1600)}if(!navigator.clipboard)return say(T.copyFailed);navigator.clipboard.writeText(document.getElementById(id).textContent).then(function(){say(T.copied)},function(){say(T.copyFailed)})}`;
 const form = (H: Strings["home"], q: string) => `<form class="find" onsubmit="location.href='/u/'+encodeURIComponent(this.name.value.trim())+'${q}';return false"><label for="name">${H.find}</label><div><input id="name" name="name" placeholder="${H.username}" required pattern="[A-Za-z0-9_\\-]{1,39}" autocapitalize="none" autocomplete="off" spellcheck="false"><button class="btn">${H.open}</button></div></form>`;
+
+// The badge the README code on the home page produces, drawn from the sample data.
+export function renderSampleBadge(q: URLSearchParams, frame: { border: boolean; rounded: boolean }): string {
+  return renderBadge(sampleData(), badgeParams(q, frame));
+}
+
+// README code for a name typed on the page. It stays YOUR_NAME until the whole name is valid.
+const embed = (L: Strings, origin: string, lang: Lang) => {
+  const H = L.home, S = L.share, tail = `.svg?style=city${lang === "en" ? "" : `&amp;lang=${lang}`}`, url = `${esc(origin)}/u/<span class="who">YOUR_NAME</span>${tail}`;
+  const size = renderSampleBadge(new URLSearchParams("style=city"), { border: false, rounded: false }).match(/ width="\d+" height="\d+"/)?.[0] ?? "";
+  const snippet = (id: string, label: string, code: string) =>
+    `<div class="snip"><div class="snip-h"><span>${label}</span><button onclick="copy('${id}',this)">${S.copy}</button></div><pre><code id="${id}">${code}</code></pre></div>`;
+  return `<section id="embed"><h2>${H.embed}</h2><p class="lead">${H.embedLead("<code>ccmap push --user &lt;name&gt;</code>")}</p>
+<div class="embed"><img src="/sample-badge.svg?style=city${lang === "en" ? "" : `&amp;lang=${lang}`}"${size} alt="${H.embedAlt}">
+<div><div class="find"><label for="who">${H.embedName}</label><div><input id="who" placeholder="${H.username}" pattern="[A-Za-z0-9_\\-]{1,39}" autocapitalize="none" autocomplete="off" spellcheck="false" oninput="who(this)"></div></div>
+${snippet("e-md", S.markdown, `![my coding heatmap](${url})`)}
+${snippet("e-url", S.imageUrl, url)}</div></div></section>`;
+};
+const WHO_JS = `function who(i){var v=i.value&&i.checkValidity()?i.value:'YOUR_NAME';document.querySelectorAll('.who').forEach(function(e){e.textContent=v})}`;
 
 const CSS = `${INSTALL_CSS}
   .hero{display:grid;grid-template-columns:minmax(0,5fr) minmax(0,7fr);gap:56px;align-items:center;padding:48px 0 0}
@@ -63,7 +83,9 @@ const CSS = `${INSTALL_CSS}
   .two p{color:var(--sub);max-width:60ch;margin:0 0 14px}
   .find label{display:block;font-weight:600;margin-bottom:8px} .find div{display:flex}
   .find input{flex:1;min-width:0;min-height:44px;padding:0 14px;border:1px solid var(--line);border-right:0;border-radius:0;background:var(--bg);color:var(--fg);font:500 16px 'CM Text',system-ui,sans-serif} .find input::placeholder{color:var(--sub);opacity:1}
-  @media(max-width:860px){.hero,.two,.cards{grid-template-columns:minmax(0,1fr);gap:36px}.hero{padding-top:20px}.cards{gap:24px}.steps{grid-template-columns:minmax(0,1fr);gap:4px}.steps dd{margin-bottom:14px}}`;
+  .embed{display:grid;grid-template-columns:minmax(0,396px) minmax(0,1fr);gap:48px;align-items:start;margin-top:28px} .embed>div{display:grid;gap:22px;min-width:0} .embed .find{max-width:420px} .embed .find input{border-right:1px solid var(--line)} .embed .find input:invalid{border-color:#e5484d}
+  .snip{min-width:0} .snip-h{display:flex;align-items:center;gap:12px;font-size:14px;color:var(--sub);margin-bottom:8px} .snip-h span{flex:1} .snip-h button{border:0;background:none;color:var(--accent);font:600 14px 'CM Text',system-ui,sans-serif;cursor:pointer;padding:6px 0}
+  @media(max-width:860px){.hero,.two,.cards,.embed{grid-template-columns:minmax(0,1fr);gap:36px}.hero{padding-top:20px}.cards{gap:24px}.steps{grid-template-columns:minmax(0,1fr);gap:4px}.steps dd{margin-bottom:14px}}`;
 
 // `q`: "?lang=.." when the reader asked for a language, so links keep it.
 function page(L: Strings, q: string, title: string, desc: string, head: string, body: string): string {
@@ -73,7 +95,7 @@ function page(L: Strings, q: string, title: string, desc: string, head: string, 
 <header>${wordmark(`/${q}`)}<a class="btn" href="?lang=${L.other.lang}" hreflang="${L.other.lang}" lang="${L.other.lang}">${L.other.label}</a><a class="btn" href="https://github.com/tao-hpu/ccmap">GitHub</a></header>
 ${body}
 <footer><a href="${L.home.docsUrl}">${L.home.docs}</a><a href="https://www.npmjs.com/package/@tao-hpu/ccmap">npm</a><span>${L.home.license}</span></footer>
-</div><script>const T=${JSON.stringify(L.js)};${COPY_JS}</script></body></html>`;
+</div><script>const T=${JSON.stringify(L.js)};${COPY_JS}${WHO_JS}</script></body></html>`;
 }
 
 // `png`: whether this backend can rasterize (the Worker cannot).
@@ -94,6 +116,7 @@ export function renderHome(origin: string, png: boolean, lang: Lang = "en", fixe
 <dt><code>ccmap scan</code></dt><dd>${H.scan}</dd>
 <dt><code>ccmap card</code></dt><dd>${H.card}</dd>
 <dt><code>ccmap push</code></dt><dd>${H.push}</dd></dl></section>
+${embed(L, origin, lang)}
 <section class="two"><div><h2>${H.privacy}</h2><p>${H.privacyPush}</p><p>${H.privacyRest}</p></div>${form(H, keep)}</section></main>`);
 }
 

@@ -450,7 +450,7 @@ const REPORT_CSS = `${INSTALL_CSS}
   .ticks{position:relative;height:20px;margin-top:4px;font-size:13px;color:var(--sub)} .ticks span{position:absolute}
   .snip-h{display:flex;align-items:center;gap:12px;font-size:14px;color:var(--sub);margin-bottom:8px} .snip-h span{flex:1}
   .snip-h button{border:0;background:none;color:var(--accent);font:600 14px 'CM Text','PingFang SC','Microsoft YaHei','Noto Sans SC',system-ui,sans-serif;cursor:pointer;padding:6px 0}
-  .embed{margin-top:36px;border-top:1px solid var(--line);border-bottom:1px solid var(--line)} .embed summary{cursor:pointer;padding:18px 0;font-weight:600} .embed .snip{margin:20px 0}
+  .embed .snip{margin:20px 0 0}
   .ctl{display:flex;flex-wrap:wrap;gap:12px 22px;margin:8px 0 20px;font-size:14px} .ctl label{display:flex;align-items:center;gap:8px} .preview{display:block;max-width:100%}
   .cta{display:flex;flex-wrap:wrap;gap:24px 48px;align-items:center;justify-content:space-between;background:var(--raise);padding:36px}
   .cta h2{margin:0 0 6px} .cta p{margin:0;color:var(--sub);max-width:52ch}
@@ -549,9 +549,9 @@ ${REPORT_CSS}</style></head><body><div class="wrap">
     ${rank.ladder}
   </div>
 
-  ${opts.share ? studioSection({ theme: themeName(theme), style: card, period: v.period, periods, lang, L, esc }) : ""}
+  ${opts.share ? studioSection({ theme: themeName(theme), style: card, period: v.period, periods, lang, L, esc }) + embedSection(L) : ""}
 
-  <section><h2>${R.year}</h2><div class="scroll heat" data-chart>${heat}</div>${opts.share ? embedSection(L) : ""}</section>
+  <section><h2>${R.year}</h2><div class="scroll heat" data-chart>${heat}</div></section>
 
   ${modelEras(L, calendar(d.days, v.from, v.to), c)}
   ${modelBars(L, v)}

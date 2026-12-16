@@ -30,11 +30,12 @@ function build(){
   var thermal=(t==='thermal'||t==='thermal-light');
   var dark=codex?'codex-dark':thermal?'thermal':(t==='claude-light'?'claude':t==='github-light'?'github-dark':t);
   var light=codex?'codex-light':thermal?'thermal-light':((t==='claude'||t==='claude-light')?'claude-light':'github-light');
+  setText('s-svg',svg);
   setText('s-md','![my coding heatmap]('+svg+')');
   setText('s-pic','<div align="center">\\n  <picture>\\n    <source media="(prefers-color-scheme: dark)" srcset="'+U+dark+rest+'" />\\n    <source media="(prefers-color-scheme: light)" srcset="'+U+light+rest+'" />\\n    <img src="'+U+dark+rest+'" alt="coding heatmap" />\\n  </picture>\\n</div>');
 }
 function flash(btn,msg){var o=btn.getAttribute('data-label')||btn.textContent;btn.setAttribute('data-label',o);btn.textContent=msg;setTimeout(function(){btn.textContent=o},1600)}
-function copy(id,btn){navigator.clipboard.writeText($(id).textContent).then(function(){flash(btn,T.copied)},function(){flash(btn,T.copyFailed)})}
+function copy(id,btn){if(!navigator.clipboard)return flash(btn,T.copyFailed);navigator.clipboard.writeText($(id).textContent).then(function(){flash(btn,T.copied)},function(){flash(btn,T.copyFailed)})}
 build();
 (function(){
   if(!$('card-img'))return;
@@ -138,9 +139,11 @@ export function studioSection(o: { theme: string; style: string; period: string;
 
 export function embedSection(L: Strings): string {
   const S = L.share;
-  return `<details class="embed"><summary>${S.embed}</summary>
+  const snippet = (id: string, label: string) =>
+    `<div class="snip"><div class="snip-h"><span>${label}</span><button onclick="copy('${id}',this)">${S.copy}</button></div><pre><code id="${id}"></code></pre></div>`;
+  return `<section class="embed" id="embed"><h2>${S.embed}</h2>
     <div class="ctl">
-      <label>${S.design} <select id="b" oninput="build()"><option value="heatmap">${S.badgeStyles.heatmap}</option><option value="city">${S.badgeStyles.city}</option></select></label>
+      <label>${S.design} <select id="b" oninput="build()"><option value="city">${S.badgeStyles.city}</option><option value="heatmap">${S.badgeStyles.heatmap}</option></select></label>
       <label>${S.theme} <select id="t" oninput="build()">${options(THEME_NAMES, "thermal")}</select></label>
       <label>${S.animation} <select id="a" oninput="build()"><option>none</option><option>ember</option><option>wave</option><option>cascade</option></select></label>
       <label>${S.metric} <select id="m" oninput="build()"><option>tokens</option><option>cost</option></select></label>
@@ -149,7 +152,8 @@ export function embedSection(L: Strings): string {
       <label><input type="checkbox" id="rd" oninput="build()"> ${S.rounded}</label>
     </div>
     <img id="preview" class="preview" alt="${S.badgePreview}">
-    <div class="snip"><div class="snip-h"><span>${S.picture}</span><button onclick="copy('s-pic',this)">${S.copy}</button></div><pre><code id="s-pic"></code></pre></div>
-    <div class="snip"><div class="snip-h"><span>${S.markdown}</span><button onclick="copy('s-md',this)">${S.copy}</button></div><pre><code id="s-md"></code></pre></div>
-  </details>`;
+    ${snippet("s-svg", S.imageUrl)}
+    ${snippet("s-md", S.markdown)}
+    ${snippet("s-pic", S.picture)}
+  </section>`;
 }

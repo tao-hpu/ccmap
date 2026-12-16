@@ -6,6 +6,20 @@ package version (each release is tagged `vX.Y.Z` in git).
 
 ## [Unreleased]
 
+### Added
+
+- Home page: README code for a badge, with a field for your name.
+- Report page: the badge's image URL, next to the Markdown and HTML versions.
+
+### Changed
+
+- Report page: the README badge section is open and sits below the share panel.
+  It was folded under the yearly heatmap. It starts on the city design.
+
+### Fixed
+
+- The Chinese home page's documentation link pointed to a branch that does not exist.
+
 ## [0.5.0] — 2026-12-16
 
 ### Added

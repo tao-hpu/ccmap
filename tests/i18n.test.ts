@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import worker from "../server/src/index.js";
 import { CARD_SHAPES, CARD_STYLES, renderCard } from "../src/cards.js";
 import { STRINGS, parseLang, preferredLang } from "../src/i18n.js";
-import { renderHome, renderMissing, sampleData } from "../src/landing.js";
+import { renderHome, renderMissing, renderSampleBadge, sampleData } from "../src/landing.js";
 import { renderReport } from "../src/report.js";
 import { TIERS, type ReportData } from "../src/stats.js";
 import { FACES } from "../src/text.js";
@@ -91,4 +91,13 @@ test("the Worker follows the reader's language, and a link overrides it", async 
   // Images do not depend on the header: every reader of a shared link sees the same one.
   assert.doesNotMatch(await (await get("/u/sample.svg?card=skyline", "zh-CN")).text(), HAN);
   assert.match(await (await get("/u/sample.svg?card=skyline&lang=zh", "en")).text(), HAN);
+});
+
+test("the home page shows README code and a sample badge", () => {
+  const text = (html: string) => html.replace(/<style>[\s\S]*?<\/style>/g, "").replace(/<[^>]+>/g, "");
+  assert.ok(text(renderHome("https://example.test", true)).includes("![my coding heatmap](https://example.test/u/YOUR_NAME.svg?style=city)"));
+  assert.ok(text(renderHome("https://example.test", true, "zh")).includes("https://example.test/u/YOUR_NAME.svg?style=city&amp;lang=zh"));
+  const size = renderSampleBadge(new URLSearchParams("style=city"), { border: false, rounded: false }).match(/ width="396" height="\d+"/)?.[0];
+  assert.ok(size);
+  assert.ok(renderHome("https://example.test", true).includes(`/sample-badge.svg?style=city"${size} `));
 });

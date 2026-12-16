@@ -55,6 +55,7 @@ function runCustomizer(theme: string, border: boolean, rounded: boolean): Map<st
     ["dl", element()],
     ["preview", element()],
     ["s-md", element()],
+    ["s-svg", element()],
     ["s-pic", element()],
     ["s-url", element()],
     ["tweet", element()],
