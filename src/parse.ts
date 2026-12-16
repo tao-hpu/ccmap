@@ -82,11 +82,12 @@ function add(
   tokens: number,
   cost: number,
   session: string,
-  unpricedTokens = 0
+  unpricedTokens = 0,
+  cowork = false
 ) {
   if (!date) return;
   const d = ensureDay(days, date);
-  const s = d.src[source];
+  const s: SourceStat = cowork ? (d.cowork ??= { tokens: 0, cost: 0, byModel: Object.create(null) }) : d.src[source];
   s.tokens += tokens;
   s.cost += cost;
   if (unpricedTokens) s.unpricedTokens = (s.unpricedTokens ?? 0) + unpricedTokens;
@@ -101,6 +102,7 @@ function add(
 
 export interface ScanOptions {
   claudeDir?: string;
+  coworkDir?: string; // defaults to the desktop app's folder, unless claudeDir is set
   codexDir?: string;
   grokDir?: string;
   deepseekDir?: string;
@@ -138,9 +140,30 @@ function summarize(days: Map<string, DayStat>) {
 // an order of magnitude of the token counts on the same record.
 const GROK_TICKS_PER_USD = 1e9;
 
-function scanClaude(days: Map<string, DayStat>, dir: string, pricing?: Record<string, Price>) {
+// Where the Claude desktop app keeps its data on each platform.
+function claudeAppDir(): string {
+  if (process.platform === "darwin") return join(homedir(), "Library", "Application Support", "Claude");
+  if (process.platform === "win32") return join(process.env.APPDATA || join(homedir(), "AppData", "Roaming"), "Claude");
+  return join(process.env.XDG_CONFIG_HOME || join(homedir(), ".config"), "Claude");
+}
+
+// Cowork gives every session a home of its own, a few folders down, with the
+// transcripts in `.claude/projects` like Claude Code's. Only those folders are
+// read: the rest of a session is the user's files.
+function coworkProjects(root: string, depth = 4): string[] {
+  let entries;
+  try {
+    entries = readdirSync(root, { withFileTypes: true });
+  } catch {
+    return [];
+  }
+  if (entries.some((e) => e.isDirectory() && e.name === ".claude")) return [join(root, ".claude", "projects")];
+  return depth === 0 ? [] : entries.filter((e) => e.isDirectory()).flatMap((e) => coworkProjects(join(root, e.name), depth - 1));
+}
+
+function scanClaude(days: Map<string, DayStat>, claudeDir: string, coworkDirs: string[], pricing?: Record<string, Price>) {
   const seen = new Set<string>();
-  for (const file of walk(dir, (f) => f.endsWith(".jsonl"))) {
+  for (const dir of [claudeDir, ...coworkDirs]) for (const file of walk(dir, (f) => f.endsWith(".jsonl"))) {
     eachLineMatching(file, '"type":"assistant"', (line) => {
       if (!line || line[0] !== "{") return;
       let o: any;
@@ -172,7 +195,7 @@ function scanClaude(days: Map<string, DayStat>, dir: string, pricing?: Record<st
       };
       const tokens = t.input + t.output + t.cacheWrite + t.cacheWrite1h + t.cacheRead;
       if (tokens === 0) return;
-      add(days, localDate(o.timestamp), "claude", model, tokens, costOf(model, t, pricing), o.sessionId ?? "");
+      add(days, localDate(o.timestamp), "claude", model, tokens, costOf(model, t, pricing), o.sessionId ?? "", 0, dir !== claudeDir);
     });
   }
 }
@@ -365,7 +388,8 @@ export function scan(opts: ScanOptions = {}): ScanResult {
   const deepseekDir = opts.deepseekDir ?? join(process.env.DSH_HOME || join(homedir(), ".dsh"), "sessions");
   const warnings: string[] = [];
 
-  if (existsSync(claudeDir)) scanClaude(days, claudeDir, opts.pricing);
+  const coworkDir = opts.coworkDir ?? (opts.claudeDir ? null : join(claudeAppDir(), "local-agent-mode-sessions"));
+  scanClaude(days, claudeDir, coworkDir ? coworkProjects(coworkDir) : [], opts.pricing);
   if (existsSync(codexDir)) scanCodex(days, codexDir, opts.pricing);
   if (existsSync(grokDir)) {
     const cache = opts.cachePath ? loadScanCache(opts.cachePath) : null;

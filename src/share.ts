@@ -31,8 +31,8 @@ function build(){
   var dark=codex?'codex-dark':thermal?'thermal':(t==='claude-light'?'claude':t==='github-light'?'github-dark':t);
   var light=codex?'codex-light':thermal?'thermal-light':((t==='claude'||t==='claude-light')?'claude-light':'github-light');
   setText('s-svg',svg);
-  setText('s-md','![my coding heatmap]('+svg+')');
-  setText('s-pic','<div align="center">\\n  <picture>\\n    <source media="(prefers-color-scheme: dark)" srcset="'+U+dark+rest+'" />\\n    <source media="(prefers-color-scheme: light)" srcset="'+U+light+rest+'" />\\n    <img src="'+U+dark+rest+'" alt="coding heatmap" />\\n  </picture>\\n</div>');
+  setText('s-md','![my AI usage]('+svg+')');
+  setText('s-pic','<div align="center">\\n  <picture>\\n    <source media="(prefers-color-scheme: dark)" srcset="'+U+dark+rest+'" />\\n    <source media="(prefers-color-scheme: light)" srcset="'+U+light+rest+'" />\\n    <img src="'+U+dark+rest+'" alt="AI usage heatmap" />\\n  </picture>\\n</div>');
 }
 function flash(btn,msg){var o=btn.getAttribute('data-label')||btn.textContent;btn.setAttribute('data-label',o);btn.textContent=msg;setTimeout(function(){btn.textContent=o},1600)}
 function copy(id,btn){if(!navigator.clipboard)return flash(btn,T.copyFailed);navigator.clipboard.writeText($(id).textContent).then(function(){flash(btn,T.copied)},function(){flash(btn,T.copyFailed)})}

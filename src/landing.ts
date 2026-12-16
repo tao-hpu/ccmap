@@ -67,7 +67,7 @@ const embed = (L: Strings, origin: string, lang: Lang) => {
   return `<section id="embed"><h2>${H.embed}</h2><p class="lead">${H.embedLead("<code>ccmap push --user &lt;name&gt;</code>")}</p>
 <div class="embed"><img src="/sample-badge.svg?style=city${lang === "en" ? "" : `&amp;lang=${lang}`}"${size} alt="${H.embedAlt}">
 <div><div class="find"><label for="who">${H.embedName}</label><div><input id="who" placeholder="${H.username}" pattern="[A-Za-z0-9_\\-]{1,39}" autocapitalize="none" autocomplete="off" spellcheck="false" oninput="who(this)"></div></div>
-${snippet("e-md", S.markdown, `![my coding heatmap](${url})`)}
+${snippet("e-md", S.markdown, `![my AI usage](${url})`)}
 ${snippet("e-url", S.imageUrl, url)}</div></div></section>`;
 };
 const WHO_JS = `function who(i){var v=i.value&&i.checkValidity()?i.value:'YOUR_NAME';document.querySelectorAll('.who').forEach(function(e){e.textContent=v})}`;

@@ -96,7 +96,7 @@ test("the Worker follows the reader's language, and a link overrides it", async 
 
 test("the home page shows README code and a sample badge", () => {
   const text = (html: string) => html.replace(/<style>[\s\S]*?<\/style>/g, "").replace(/<[^>]+>/g, "");
-  assert.ok(text(renderHome("https://example.test", true)).includes("![my coding heatmap](https://example.test/u/YOUR_NAME.svg?style=city)"));
+  assert.ok(text(renderHome("https://example.test", true)).includes("![my AI usage](https://example.test/u/YOUR_NAME.svg?style=city)"));
   assert.ok(text(renderHome("https://example.test", true, "zh")).includes("https://example.test/u/YOUR_NAME.svg?style=city&amp;lang=zh"));
   const size = renderSampleBadge(new URLSearchParams("style=city"), { border: false, rounded: false }).match(/ width="396" height="\d+"/)?.[0];
   assert.ok(size);

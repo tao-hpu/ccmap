@@ -25,6 +25,16 @@ ccmap start     # 每天在后台更新一次
 
 不想安装，可以用 `npx @tao-hpu/ccmap@latest scan` 运行一次。
 
+## 统计范围
+
+- **Claude Code**：终端、编辑器扩展，以及 Claude 桌面客户端的 Code。
+- **Claude Cowork**：Claude 桌面客户端留在本机的会话（已在 macOS 上验证，Windows 和 Linux 的路径未测试）。
+- **Codex**：终端和 Codex 桌面客户端。
+- **Grok CLI**、**DeepSeek Harness**。
+
+以下用量在本机没有找到 Token 记录，因此不统计，也不按字数估算：Claude 和 ChatGPT 的普通聊天、
+Grok Bot（在云端运行）、Muse 客户端。
+
 ## 分享图
 
 | 款式 | 内容 |
@@ -48,7 +58,7 @@ ccmap card --lang zh --style receipt --period 30d     # 最近 30 天的小票
 ## README 徽章
 
 ```md
-![AI 编程用量](https://ccmap.fim.ai/u/<用户名>.svg?lang=zh)
+![AI 用量](https://ccmap.fim.ai/u/<用户名>.svg?lang=zh)
 ```
 
 徽章有热力图（默认）和城市（`style=city`）两款。报告页的「把徽章放进 README」可以选款式、主题、动画和周数，

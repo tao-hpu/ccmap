@@ -8,12 +8,15 @@ package version (each release is tagged `vX.Y.Z` in git).
 
 ### Added
 
+- Claude Cowork sessions from the Claude desktop app are counted, under Claude.
 - Home page: README code for a badge, with a field for your name.
 - Site icon for the hosted pages and for reports saved to disk.
 - Report page: the badge's image URL, next to the Markdown and HTML versions.
 
 ### Changed
 
+- Pages, cards and docs say "AI usage" instead of "AI coding". The numbers never
+  depended on what the tokens were spent on.
 - Report page: the README badge section is open and sits below the share panel.
   It was folded under the yearly heatmap. It starts on the city design.
 
