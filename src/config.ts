@@ -22,8 +22,12 @@ const DEFAULTS: Config = {
   intervalMin: 1440, // once a day — usage is aggregated per-day, so more is pointless
   metric: "tokens",
   weeks: 26,
-  theme: "claude",
 };
+
+// Theme for reports and share cards; undefined means their own default. Versions
+// up to 0.4.6 wrote "claude" into every config file, so a saved "claude" says
+// nothing about what the user chose. An explicit --theme claude still works.
+export const pageTheme = (cfg: Config): string | undefined => (cfg.theme === "claude" ? undefined : cfg.theme);
 
 export function loadConfig(): Config {
   if (!existsSync(CONFIG_PATH)) return { ...DEFAULTS };

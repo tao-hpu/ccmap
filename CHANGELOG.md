@@ -6,6 +6,43 @@ package version (each release is tagged `vX.Y.Z` in git).
 
 ## [Unreleased]
 
+### Added
+
+- Share cards in three designs (`skyline`, `mosaic`, `receipt`), each wide
+  (1200×630) and portrait (1080×1440).
+- `ccmap card` saves a card locally as PNG or SVG. Nothing is uploaded.
+- `--period` for `scan`, `card` and `report`: `7d`, `30d`, `90d`, `year`, `all`
+  or a calendar year. `scan --json` prints the numbers for scripts.
+- Report page: share panel (download, copy, system share, post on X), period
+  switch, light/dark switch, and a chart of which models ran in which weeks.
+- `?card=`, `?shape=` and `?period=` on `/u/:user`, `.svg` and `.png`.
+- Home page with sample cards, and a page for names that have no report yet.
+- Themes `thermal` and `thermal-light`.
+- Two ranks above Singularity: Event Horizon (32B tokens) and Big Bang (128B).
+
+### Changed
+
+- Reports and share cards use the `thermal` theme unless another is set. Badges
+  keep `claude` as their default. Earlier versions saved `claude` in every config
+  file, so for reports and cards a saved `claude` counts as not set; pass
+  `--theme claude` to get it.
+- Servers keep 1,500 days per user, up from 400, so past calendar years stay whole.
+- `push` uploads token counts per model per day. Before, model counts were
+  uploaded as a total only. Cards for a period need this.
+- Costs on badges have thousands separators.
+
+### Fixed
+
+- Share images no longer depend on fonts installed on the server. On a host
+  without them the PNG had no text at all.
+- "Longest streak" counted active days without checking for gaps between them.
+- "Last 30 days" used the last 30 active days, not the last 30 calendar days.
+- Uploaded counts and dates are validated before they reach a page or a badge.
+
+### Removed
+
+- The "words written" comparison. Most tokens are cache reads, not output.
+
 ## [0.4.6] — 2026-12-14
 
 ### Changed

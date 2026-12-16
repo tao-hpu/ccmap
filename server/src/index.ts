@@ -1,5 +1,8 @@
 import { renderSVG } from "../../src/render.js";
 import { renderReport } from "../../src/report.js";
+import { isCardStyle, renderCard } from "../../src/cards.js";
+import { cardParams, renderHome, renderMissing, renderSampleCard } from "../../src/landing.js";
+import { MAX_DAYS, stored, type ReportData } from "../../src/stats.js";
 
 export interface Env {
   USERS: KVNamespace;
@@ -29,6 +32,7 @@ interface PushDay {
   deepseek?: number;
   unpricedTokens?: number;
   sessions: number;
+  models?: Record<string, number>;
 }
 interface PushPayload {
   v: string;
@@ -49,7 +53,7 @@ function json(data: unknown, status = 200): Response {
 }
 
 // Build the Map shape renderSVG expects from a stored payload.
-function daysToMap(p: PushPayload): Map<string, any> {
+function daysToMap(p: ReportData): Map<string, any> {
   const m = new Map<string, any>();
   for (const d of p.days) {
     m.set(d.date, {
@@ -101,7 +105,7 @@ async function handlePush(req: Request, env: Env): Promise<Response> {
   if ((await sha256hex(bearer(req))) !== expected) return json({ error: "bad token" }, 401);
   if (!Array.isArray(p.days)) return json({ error: "missing days" }, 400);
   // store; cap days to keep value small
-  p.days = p.days.slice(-400);
+  p.days = p.days.slice(-MAX_DAYS);
   await env.USERS.put(`user:${p.user}`, JSON.stringify(p));
   return json({
     ok: true,
@@ -111,11 +115,22 @@ async function handlePush(req: Request, env: Env): Promise<Response> {
   });
 }
 
+const SVG_HEADERS = {
+  "content-type": "image/svg+xml; charset=utf-8",
+  "cache-control": "public, max-age=300",
+  "access-control-allow-origin": "*",
+};
+const HTML_HEADERS = { "content-type": "text/html; charset=utf-8", "cache-control": "public, max-age=300" };
+
 async function handleBadge(user: string, url: URL, env: Env): Promise<Response> {
   if (!USER_RE.test(user)) return new Response("bad user", { status: 400 });
   const raw = await env.USERS.get(`user:${user}`);
   if (!raw) return new Response("not found", { status: 404 });
-  const p = JSON.parse(raw) as PushPayload;
+  const p = stored(raw, user);
+  if (isCardStyle(url.searchParams.get("card"))) {
+    const svg = renderCard({ user, totals: p.totals, byModel: p.byModel, days: p.days }, { ...cardParams(url.searchParams), origin: url.origin });
+    return new Response(svg, { headers: SVG_HEADERS });
+  }
 
   const metric = (url.searchParams.get("metric") as "tokens" | "cost") || "tokens";
   const theme = url.searchParams.get("theme") || "claude";
@@ -128,31 +143,20 @@ async function handleBadge(user: string, url: URL, env: Env): Promise<Response> 
     { totalTokens: p.totals.tokens, totalCost: p.totals.cost, streak: p.totals.streak, unpricedTokens: p.totals.unpricedTokens },
     { metric, theme, weeks, anim, border: !hideBorder, title: `${user} · coding heatmap` }
   );
-  return new Response(svg, {
-    headers: {
-      "content-type": "image/svg+xml; charset=utf-8",
-      "cache-control": "public, max-age=300",
-      "access-control-allow-origin": "*",
-    },
-  });
+  return new Response(svg, { headers: SVG_HEADERS });
 }
 
 async function handleReport(user: string, url: URL, env: Env): Promise<Response> {
   if (!USER_RE.test(user)) return new Response("bad user", { status: 400 });
   const raw = await env.USERS.get(`user:${user}`);
-  if (!raw) return new Response("not found", { status: 404 });
-  const p = JSON.parse(raw) as PushPayload;
-  const theme = url.searchParams.get("theme") || "claude";
+  if (!raw) return new Response(renderMissing(user), { status: 404, headers: { ...HTML_HEADERS, "cache-control": "no-store" } });
+  const p = stored(raw, user);
+  const q = url.searchParams;
   const html = renderReport(
     { user, totals: p.totals, byModel: p.byModel, days: p.days },
-    { theme, origin: url.origin, share: true }
+    { theme: q.get("theme") || undefined, period: q.get("period") || undefined, card: q.get("card") || undefined, origin: url.origin, share: true, cacheBust: q.get("v") || undefined }
   );
-  return new Response(html, {
-    headers: {
-      "content-type": "text/html; charset=utf-8",
-      "cache-control": "public, max-age=300",
-    },
-  });
+  return new Response(html, { headers: HTML_HEADERS });
 }
 
 export default {
@@ -170,12 +174,8 @@ export default {
     const h = path.match(/^\/u\/([^/]+?)(?:\.html)?$/);
     if (req.method === "GET" && h) return handleReport(decodeURIComponent(h[1]), url, env);
 
-    if (path === "/") {
-      return new Response(
-        "ccmap — coding heatmap for Claude Code + Codex + Grok\n\nGET /u/<user>.svg   badge\nPOST /api/push       push aggregates (Bearer PUSH_SECRET)\n",
-        { headers: { "content-type": "text/plain; charset=utf-8" } }
-      );
-    }
+    if (req.method === "GET" && path === "/") return new Response(renderHome(url.origin, false), { headers: HTML_HEADERS });
+    if (req.method === "GET" && path === "/sample.svg") return new Response(renderSampleCard(url.searchParams, url.origin), { headers: SVG_HEADERS });
     return new Response("not found", { status: 404 });
   },
 };

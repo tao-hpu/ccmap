@@ -1,4 +1,5 @@
 import { SOURCES, type DayStat } from "./sources.js";
+import { text as outlined } from "./text.js";
 
 export interface RenderOptions {
   weeks?: number; // how many weeks back to show
@@ -7,6 +8,7 @@ export interface RenderOptions {
   theme?: string; // named theme, see THEMES
   border?: boolean; // draw the card border (default false; ?border=true to add)
   rounded?: boolean; // round the card + cell corners (default false = square; ?rounded=true)
+  outline?: boolean; // draw text as paths, for rasterizing without fonts
   anim?: string; // "none" | "ember" | "wave" | "cascade"
 }
 
@@ -36,6 +38,15 @@ export interface Theme {
 
 // Named theme registry. Add palettes here and they're instantly usable as ?theme=<name>.
 export const THEMES: Record<string, Theme> = {
+  // House style: a thermal-camera ramp, cold violet to white-hot yellow
+  thermal: {
+    bg: "#0c0a14", text: "#f6f2ff", sub: "#a59db8", empty: "#191524",
+    scale: ["#4b1d78", "#b92e6f", "#f4722b", "#ffd447"], border: "#2c2540",
+  },
+  "thermal-light": {
+    bg: "#f7f6fa", text: "#17131f", sub: "#645c73", empty: "#e9e6f0",
+    scale: ["#f5b82e", "#ee6a2c", "#bd2a6b", "#451a70"], border: "#d9d4e4",
+  },
   "github-dark": {
     bg: "#0d1117", text: "#c9d1d9", sub: "#8b949e", empty: "#161b22",
     scale: ["#0e4429", "#006d32", "#26a641", "#39d353"], border: "#30363d",
@@ -80,6 +91,26 @@ const THEME_ALIASES: Record<string, string> = {
   dark: "github-dark",
   light: "github-light",
   codex: "codex-light",
+};
+
+// Blend two #rrggbb colors (t=0 gives a, 1 gives b).
+export function mix(a: string, b: string, t: number): string {
+  const pa = parseInt(a.slice(1), 16), pb = parseInt(b.slice(1), 16);
+  const ch = (sh: number) => Math.round(((pa >> sh) & 255) * (1 - t) + ((pb >> sh) & 255) * t);
+  return `#${((1 << 24) | (ch(16) << 16) | (ch(8) << 8) | ch(0)).toString(16).slice(1)}`;
+}
+
+// A theme's four-step scale as a continuous ramp, t in 0..1.
+export function ramp(c: Theme, t: number): string {
+  const x = Math.max(0, Math.min(1, t)) * (c.scale.length - 1);
+  const i = Math.min(c.scale.length - 2, Math.floor(x));
+  return mix(c.scale[i], c.scale[i + 1], x - i);
+}
+
+// Registry name behind an alias or an unknown name.
+export const themeName = (name: string): string => {
+  const key = THEME_ALIASES[name] ?? name;
+  return THEMES[key] ? key : "github-dark";
 };
 
 export function resolveTheme(name?: string): Theme {
@@ -195,8 +226,12 @@ export function renderSVG(
     cur2.setDate(cur2.getDate() + 1);
   }
 
+  const label = (x: number, y: number, size: number, fill: string, s: string, weight = "") =>
+    opts.outline
+      ? outlined(x, y, s.replace(/\p{Extended_Pictographic}\uFE0F?\s?/gu, ""), { size: size * 0.92, fill, face: weight ? "monoBold" : "mono" })
+      : `<text x="${x}" y="${y}" fill="${fill}" font-size="${size}"${weight}>${s}</text>`;
   const title = opts.title ?? "Coding heatmap";
-  const sub = `${fmt(totals.totalTokens)} tokens · $${totals.totalCost.toFixed(0)}${totals.unpricedTokens ? " (partial)" : ""} · 🔥 ${totals.streak}d streak`;
+  const sub = `${fmt(totals.totalTokens)} tokens · $${Math.round(totals.totalCost).toLocaleString("en-US")}${totals.unpricedTokens ? " (partial)" : ""} · 🔥 ${totals.streak}d streak`;
 
   // month labels along the top
   const monthLabels: string[] = [];
@@ -211,7 +246,7 @@ export function renderSVG(
         lastLabelCol = cc;
         const x = padX + cc * STEP;
         monthLabels.push(
-          `<text x="${x}" y="${padTop - 6}" fill="${c.sub}" font-size="10">${cur3.toLocaleString("en", { month: "short" })}</text>`
+          label(x, padTop - 6, 10, c.sub, cur3.toLocaleString("en", { month: "short" }))
         );
       }
       cc++;
@@ -222,8 +257,8 @@ export function renderSVG(
   return `<svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${H}" viewBox="0 0 ${W} ${H}" font-family="-apple-system,Segoe UI,Helvetica,Arial,sans-serif">
   ${animCss(anim)}
   <rect x="0.5" y="0.5" width="${W - 1}" height="${H - 1}" rx="${cardR}" fill="${c.bg}"${border ? ` stroke="${c.border}"` : ""}/>
-  <text x="${padX}" y="26" fill="${c.text}" font-size="15" font-weight="600">${title}</text>
-  <text x="${padX}" y="46" fill="${c.sub}" font-size="12">${sub}</text>
+  ${label(padX, 26, 15, c.text, title, ' font-weight="600"')}
+  ${label(padX, 46, 12, c.sub, sub)}
   ${monthLabels.join("\n  ")}
   ${cells.join("\n  ")}
 </svg>`;

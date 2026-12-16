@@ -6,7 +6,9 @@
 //
 //   POST /api/claim   { user, key }      -> bind a name to sha256(key) (first-claim-wins)
 //   POST /api/push    Bearer <key>       -> store per-day aggregates for the holder
-//   GET  /u/:user.svg                    -> heatmap badge
+//   GET  /                               -> home page
+//   GET  /u/:user.svg                    -> heatmap badge (?card=skyline|mosaic|receipt for a share card)
+//   GET  /u/:user.png                    -> share card as PNG (?card=badge for the badge)
 //   GET  /u/:user[.html]                 -> shareable HTML report
 //   GET  /health                         -> ok
 //
@@ -14,10 +16,13 @@
 import { createServer, IncomingMessage, ServerResponse } from "node:http";
 import { createHash } from "node:crypto";
 import { readFileSync, writeFileSync, renameSync, mkdirSync } from "node:fs";
-import { dirname, join } from "node:path";
-import { fileURLToPath } from "node:url";
-import { renderSVG, resolveTheme } from "./render.js";
-import { renderReport, renderSocialCard, renderPortraitCard } from "./report.js";
+import { dirname } from "node:path";
+import { renderSVG } from "./render.js";
+import { renderReport } from "./report.js";
+import { CARD_SIZE, isCardStyle, renderCard } from "./cards.js";
+import { cardParams, renderHome, renderMissing, renderSampleCard } from "./landing.js";
+import { svgToPng } from "./raster.js";
+import { MAX_DAYS, stored, type ReportData } from "./stats.js";
 
 const PORT = Number(process.env.PORT || 3006);
 const DATA = process.env.CCMAP_DATA || "./ccmap-data.json";
@@ -37,6 +42,7 @@ interface PushDay {
   deepseek?: number;
   unpricedTokens?: number;
   sessions: number;
+  models?: Record<string, number>;
 }
 interface PushPayload {
   v: string;
@@ -118,7 +124,7 @@ function bearer(req: IncomingMessage): string {
 }
 
 // Build the Map shape renderSVG expects from a stored payload.
-function daysToMap(p: PushPayload): Map<string, any> {
+function daysToMap(p: ReportData): Map<string, any> {
   const m = new Map<string, any>();
   for (const d of p.days) {
     m.set(d.date, {
@@ -166,16 +172,27 @@ async function handlePush(req: IncomingMessage, res: ServerResponse): Promise<vo
   if (!expected) return json(res, { error: "user not claimed — run `ccmap login` first" }, 403);
   if (sha256(bearer(req)) !== expected) return json(res, { error: "bad token" }, 401);
   if (!Array.isArray(p.days)) return json(res, { error: "missing days" }, 400);
-  p.days = p.days.slice(-400); // cap to keep the value small
+  p.days = p.days.slice(-MAX_DAYS);
   kvPut(`user:${p.user}`, JSON.stringify(p));
   json(res, { ok: true, user: p.user, days: p.days.length, badge: `/u/${p.user}.svg` });
 }
 
-function handleBadge(user: string, url: URL, res: ServerResponse): void {
+const SVG_HEADERS = {
+  "content-type": "image/svg+xml; charset=utf-8",
+  "cache-control": "public, max-age=300",
+  "access-control-allow-origin": "*",
+};
+const HTML_HEADERS = { "content-type": "text/html; charset=utf-8", "cache-control": "public, max-age=300" };
+
+function handleBadge(user: string, url: URL, res: ServerResponse, origin: string): void {
   if (!USER_RE.test(user)) return send(res, 400, "bad user");
   const raw = kvGet(`user:${user}`);
   if (!raw) return send(res, 404, "not found");
-  const p = JSON.parse(raw) as PushPayload;
+  const p = stored(raw, user);
+  if (isCardStyle(url.searchParams.get("card"))) {
+    const svg = renderCard({ user, totals: p.totals, byModel: p.byModel, days: p.days }, { ...cardParams(url.searchParams), origin });
+    return send(res, 200, svg, SVG_HEADERS);
+  }
   const metric = (url.searchParams.get("metric") as "tokens" | "cost") || "tokens";
   const theme = url.searchParams.get("theme") || "claude";
   const weeks = Number(url.searchParams.get("weeks") || 26);
@@ -189,30 +206,7 @@ function handleBadge(user: string, url: URL, res: ServerResponse): void {
     { totalTokens: p.totals.tokens, totalCost: p.totals.cost, streak: p.totals.streak, unpricedTokens: p.totals.unpricedTokens },
     { metric, theme, weeks, anim, border, rounded, title: `${user} · coding heatmap` }
   );
-  send(res, 200, svg, {
-    "content-type": "image/svg+xml; charset=utf-8",
-    "cache-control": "public, max-age=300",
-    "access-control-allow-origin": "*",
-  });
-}
-
-// resvg-wasm ships no fonts, so SVG text renders blank unless we feed it font
-// buffers. Read TTFs once (DejaVu by default; override with CCMAP_FONTS).
-let FONTS: Uint8Array[] | null = null;
-function fontBuffers(): Uint8Array[] {
-  if (FONTS) return FONTS;
-  const paths = (
-    process.env.CCMAP_FONTS ||
-    "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf,/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf"
-  ).split(",");
-  const bufs: Uint8Array[] = [];
-  for (const p of paths) {
-    try {
-      bufs.push(new Uint8Array(readFileSync(p.trim())));
-    } catch {}
-  }
-  FONTS = bufs;
-  return bufs;
+  send(res, 200, svg, SVG_HEADERS);
 }
 
 // Build the public origin, honoring the reverse proxy's X-Forwarded-Proto so
@@ -222,63 +216,49 @@ function originOf(req: IncomingMessage, url: URL): string {
   return `${proto}://${req.headers.host || url.host}`;
 }
 
-// Lazy-load @resvg/resvg-wasm (optional dep; only the server needs it). Cached.
-let resvgMod: Promise<any> | null = null;
-function getResvg(): Promise<any> {
-  if (!resvgMod) {
-    resvgMod = (async () => {
-      const spec = "@resvg/resvg-wasm"; // non-literal: keeps it out of tsc's module resolution
-      const mod: any = await import(spec);
-      const wasm = join(dirname(fileURLToPath(import.meta.url)), "..", "node_modules", "@resvg", "resvg-wasm", "index_bg.wasm");
-      await mod.initWasm(readFileSync(wasm));
-      return mod;
-    })();
+// Rasterizing takes ~100 ms of CPU; link-preview crawlers ask for the same card
+// several times in a burst, so keep the most recent ones.
+const PNG_CACHE = new Map<string, Uint8Array>();
+const PNG_CACHE_MAX = 64;
+
+async function sendPng(res: ServerResponse, key: string, width: number, svg: () => string): Promise<void> {
+  let png = PNG_CACHE.get(key);
+  if (!png) {
+    png = await svgToPng(svg(), width);
+    if (PNG_CACHE.size >= PNG_CACHE_MAX) PNG_CACHE.delete(PNG_CACHE.keys().next().value!);
+    PNG_CACHE.set(key, png);
   }
-  return resvgMod;
+  res.writeHead(200, { "content-type": "image/png", "cache-control": "public, max-age=300", "access-control-allow-origin": "*" });
+  res.end(png);
 }
 
-// PNG badge — social cards (X/Twitter, etc.) can't render SVG, so rasterize it.
+// Social networks can't render SVG, so rasterize the card.
 async function handlePng(req: IncomingMessage, user: string, url: URL, res: ServerResponse): Promise<void> {
   if (!USER_RE.test(user)) return send(res, 400, "bad user");
   const raw = kvGet(`user:${user}`);
   if (!raw) return send(res, 404, "not found");
-  const p = JSON.parse(raw) as PushPayload;
-  const theme = url.searchParams.get("theme") || "claude";
-  const data = { user, totals: p.totals, byModel: p.byModel, days: p.days };
-  // ?shape=portrait → tall downloadable card; ?card=badge → heatmap badge;
-  // default → the wide tier-mascot OG card.
-  const svg =
-    url.searchParams.get("shape") === "portrait"
-      ? renderPortraitCard(data, { theme, origin: originOf(req, url), weeks: url.searchParams.get("weeks") === "53" ? 53 : 26 })
-      : url.searchParams.get("card") === "badge"
+  const p = stored(raw, user);
+  const badge = url.searchParams.get("card") === "badge";
+  const o = cardParams(url.searchParams);
+  const origin = originOf(req, url);
+  // `v` only busts remote caches; leave it out so it can't split ours.
+  const badgeTheme = url.searchParams.get("theme") || "claude";
+  const key = JSON.stringify([user, p.generatedAt, new Date().toDateString(), badge ? badgeTheme : o, origin]);
+  try {
+    await sendPng(res, key, badge ? 1200 : CARD_SIZE[o.shape][0], () =>
+      badge
         ? renderSVG(
             daysToMap(p),
             { totalTokens: p.totals.tokens, totalCost: p.totals.cost, streak: p.totals.streak, unpricedTokens: p.totals.unpricedTokens },
-            { metric: "tokens", theme, weeks: 26, title: `${user} · coding heatmap` }
+            { metric: "tokens", theme: badgeTheme, weeks: 26, title: `${user} · coding heatmap`, outline: true }
           )
-        : renderSocialCard(data, { theme });
-  // Strip emoji (🔥 etc.) for the raster path — resvg has no emoji font (tofu).
-  const pngSvg = svg.replace(/\p{Extended_Pictographic}️?\s?/gu, "");
-  try {
-    const { Resvg } = await getResvg();
-    const png = new Resvg(pngSvg, {
-      fitTo: { mode: "width", value: 1200 },
-      background: resolveTheme(theme).bg,
-      font: { fontBuffers: fontBuffers(), defaultFontFamily: "DejaVu Sans", loadSystemFonts: false },
-    })
-      .render()
-      .asPng();
-    res.writeHead(200, {
-      "content-type": "image/png",
-      "cache-control": "public, max-age=300",
-      "access-control-allow-origin": "*",
-    });
-    res.end(png);
-  } catch {
-    // resvg unavailable → degrade to the SVG so the route never hard-fails
-    res.writeHead(302, {
-      location: `/u/${encodeURIComponent(user)}.svg?theme=${encodeURIComponent(theme)}`,
-    });
+        : renderCard({ user, totals: p.totals, byModel: p.byModel, days: p.days }, { ...o, origin })
+    );
+  } catch (e) {
+    console.error(`png failed for ${user}: ${(e as Error).message}`);
+    // rasterizer unavailable: degrade to the SVG so the route never hard-fails
+    const q = new URLSearchParams(badge ? { theme: badgeTheme } : { card: o.style, shape: o.shape, theme: o.theme, period: o.period });
+    res.writeHead(302, { location: `/u/${encodeURIComponent(user)}.svg?${q}` });
     res.end();
   }
 }
@@ -286,14 +266,14 @@ async function handlePng(req: IncomingMessage, user: string, url: URL, res: Serv
 function handleReport(req: IncomingMessage, user: string, url: URL, res: ServerResponse): void {
   if (!USER_RE.test(user)) return send(res, 400, "bad user");
   const raw = kvGet(`user:${user}`);
-  if (!raw) return send(res, 404, "not found");
-  const p = JSON.parse(raw) as PushPayload;
-  const theme = url.searchParams.get("theme") || "claude";
+  if (!raw) return send(res, 404, renderMissing(user), { ...HTML_HEADERS, "cache-control": "no-store" });
+  const p = stored(raw, user);
+  const q = url.searchParams;
   const html = renderReport(
     { user, totals: p.totals, byModel: p.byModel, days: p.days },
-    { theme, origin: originOf(req, url), share: true, cacheBust: url.searchParams.get("v") || undefined }
+    { theme: q.get("theme") || undefined, period: q.get("period") || undefined, card: q.get("card") || undefined, origin: originOf(req, url), share: true, cacheBust: q.get("v") || undefined }
   );
-  send(res, 200, html, { "content-type": "text/html; charset=utf-8", "cache-control": "public, max-age=300" });
+  send(res, 200, html, HTML_HEADERS);
 }
 
 const server = createServer(async (req, res) => {
@@ -309,19 +289,17 @@ const server = createServer(async (req, res) => {
     if (method === "GET" && pngM) return await handlePng(req, decodeURIComponent(pngM[1]), url, res);
 
     const m = path.match(/^\/u\/([^/]+)\.svg$/);
-    if (method === "GET" && m) return handleBadge(decodeURIComponent(m[1]), url, res);
+    if (method === "GET" && m) return handleBadge(decodeURIComponent(m[1]), url, res, originOf(req, url));
 
     const h = path.match(/^\/u\/([^/]+?)(?:\.html)?$/);
     if (method === "GET" && h) return handleReport(req, decodeURIComponent(h[1]), url, res);
 
     if (path === "/health") return send(res, 200, "ok");
-    if (path === "/") {
-      return send(
-        res,
-        200,
-        "ccmap — coding heatmap for Claude Code + Codex + Grok\n\nGET /u/<user>.svg   badge\nGET /u/<user>       HTML report\nPOST /api/claim     claim a name\nPOST /api/push      push aggregates (Bearer <key>)\n",
-        { "content-type": "text/plain; charset=utf-8" }
-      );
+    if (method === "GET" && path === "/") return send(res, 200, renderHome(originOf(req, url), true), HTML_HEADERS);
+    if (method === "GET" && path === "/sample.svg") return send(res, 200, renderSampleCard(url.searchParams, originOf(req, url)), SVG_HEADERS);
+    if (method === "GET" && path === "/sample.png") {
+      const o = cardParams(url.searchParams), origin = originOf(req, url);
+      return await sendPng(res, JSON.stringify(["sample", new Date().toDateString(), o, origin]), CARD_SIZE[o.shape][0], () => renderSampleCard(url.searchParams, origin));
     }
     send(res, 404, "not found");
   } catch (e) {

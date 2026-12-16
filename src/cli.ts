@@ -9,8 +9,11 @@ import { dirname, join } from "node:path";
 import { scan, currentStreak, SOURCES, type ScanResult } from "./parse.js";
 import { renderSVG, resolveTheme } from "./render.js";
 import { renderReport } from "./report.js";
+import { CARD_SHAPES, CARD_SIZE, CARD_STYLES, renderCard, type CardShape, type CardStyle } from "./cards.js";
+import { fmt, money, parsePeriod, viewOf } from "./stats.js";
+import { svgToPng } from "./raster.js";
 import type { DayStat } from "./parse.js";
-import { loadConfig, saveConfig, CONFIG_PATH, type Config } from "./config.js";
+import { loadConfig, saveConfig, CONFIG_PATH, type Config, pageTheme } from "./config.js";
 import { ROLLUP_PATH } from "./rollup.js";
 import { SCAN_CACHE_PATH } from "./filecache.js";
 
@@ -134,6 +137,7 @@ function buildPayload(res: ScanResult, cfg: Config) {
       deepseek: d.bySource.deepseek,
       ...(d.unpricedTokens ? { unpricedTokens: d.unpricedTokens } : {}),
       sessions: d.sessions.size,
+      models: d.byModel, // same names and counts as the totals below, split by day
     }));
   return {
     v: VERSION,
@@ -221,8 +225,41 @@ function scanLocal(cfg: Config): ScanResult {
   return res;
 }
 
-function cmdScan(cfg: Config) {
+// Validated --period value; exits with a hint on a typo.
+function periodArg(args: string[]): string {
+  const raw = argVal(args, "--period");
+  const p = parsePeriod(raw);
+  if (p) return p;
+  console.error(`unknown period "${raw}" (use 7d, 30d, 90d, year, all, or a calendar year such as 2026)`);
+  process.exit(1);
+}
+
+function oneOf<T extends string>(args: string[], flag: string, allowed: readonly T[]): T {
+  const v = argVal(args, flag) ?? allowed[0];
+  if ((allowed as readonly string[]).includes(v)) return v as T;
+  console.error(`unknown ${flag} "${v}" (use ${allowed.join(", ")})`);
+  process.exit(1);
+}
+
+function cmdScan(cfg: Config, args: string[]) {
+  const period = periodArg(args);
   const res = scanLocal(cfg);
+  if (args.includes("--json")) {
+    const { days, ...view } = viewOf(buildPayload(res, cfg), period);
+    console.log(JSON.stringify({ ...view, days: days.filter((d) => d.tokens > 0) }, null, 2));
+    return;
+  }
+  if (period !== "all") {
+    const v = viewOf(buildPayload(res, cfg), period);
+    console.log(`ccmap ${VERSION}: ${v.label} (${v.from} to ${v.to})`);
+    console.log(`  tokens:   ${v.tokens.toLocaleString()}${v.change === null ? "" : `  (${v.change >= 0 ? "+" : ""}${v.change.toFixed(0)}% vs the period before)`}`);
+    console.log(`  cost~:    ${money(v.cost)}  (${v.unpricedTokens ? "partial estimate" : "estimate"})`);
+    console.log(`  active:   ${v.activeDays} of ${v.days.length} days, longest streak ${v.longest}`);
+    if (v.peak) console.log(`  busiest:  ${v.peak.date}  ${fmt(v.peak.tokens)}`);
+    for (const [m, n] of Object.entries(v.byModel ?? {}).sort((a, b) => b[1] - a[1]).slice(0, 6))
+      console.log(`    ${m.padEnd(28)} ${pct(n, v.tokens).padStart(4)}  ${n.toLocaleString()}`);
+    return;
+  }
   const streak = currentStreak(res.days);
   console.log(`ccmap ${VERSION} — local scan`);
   console.log(`  range:    ${res.firstDay ?? "-"} → ${res.lastDay ?? "-"}  (${res.days.size} active days)`);
@@ -291,12 +328,39 @@ function cmdRender(cfg: Config, args: string[]) {
 
 function cmdReport(cfg: Config, args: string[]) {
   const out = argVal(args, "--out") ?? "ccmap-report.html";
-  const theme = argVal(args, "--theme") ?? cfg.theme ?? "claude";
+  const theme = argVal(args, "--theme") ?? pageTheme(cfg);
+  const period = periodArg(args);
   const res = scanLocal(cfg);
   const payload = buildPayload(res, cfg);
-  const html = renderReport({ user: cfg.user, totals: payload.totals, byModel: payload.byModel, days: payload.days }, { theme, origin: cfg.endpoint });
+  const html = renderReport({ user: cfg.user, totals: payload.totals, byModel: payload.byModel, days: payload.days }, { theme, period, origin: cfg.endpoint });
   writeFileSync(out, html);
   console.log(`wrote ${out}  (open in a browser)`);
+}
+
+// Save a share card. Runs locally; nothing is uploaded.
+async function cmdCard(cfg: Config, args: string[]) {
+  const style = oneOf<CardStyle>(args, "--style", CARD_STYLES);
+  const shape = oneOf<CardShape>(args, "--shape", CARD_SHAPES);
+  const period = periodArg(args);
+  const theme = argVal(args, "--theme") ?? pageTheme(cfg);
+  const out = argVal(args, "--out") ?? `ccmap-${style}.png`;
+  const payload = buildPayload(scanLocal(cfg), cfg);
+  const svg = renderCard(
+    { ...payload, user: cfg.user ?? deriveUsername() },
+    { style, shape, theme, period, origin: cfg.endpoint ?? DEFAULT_ENDPOINT, published: !!cfg.token }
+  );
+  let file = out;
+  if (/\.svg$/i.test(out)) writeFileSync(out, svg);
+  else {
+    try {
+      writeFileSync(out, await svgToPng(svg, CARD_SIZE[shape][0] * 2));
+    } catch (e) {
+      file = out.replace(/(\.\w+)?$/, ".svg");
+      writeFileSync(file, svg);
+      console.error(`PNG export unavailable (${(e as Error).message.split("\n")[0]}); saved SVG instead.`);
+    }
+  }
+  console.log(`wrote ${file}  (${style}, ${shape}, ${period})`);
 }
 
 async function cmdLogin(args: string[]) {
@@ -645,18 +709,23 @@ function argVal(args: string[], flag: string): string | undefined {
 }
 
 const THEME_HELP =
-  "claude|claude-light|codex-dark|codex-light|github-dark|github-light|tokyo-night|dracula|nord|codex";
+  "thermal|thermal-light|claude|claude-light|codex-dark|codex-light|github-dark|github-light|tokyo-night|dracula|nord|codex";
 
 function help() {
   console.log(`ccmap ${VERSION} — coding heatmap for Claude Code + Codex + Grok + DeepSeek Harness
 
 Usage:
-  ccmap scan                       Summarize local usage (no upload)
+  ccmap scan [--period <p>] [--json]
+                                   Summarize local usage (no upload)
+  ccmap card [--style skyline|mosaic|receipt] [--shape wide|portrait]
+             [--period <p>] [--theme <name>] [--out card.png]
+                                   Save a share card as PNG or SVG (no upload)
+                                   <p> is 7d, 30d, 90d, year, all, or a year such as 2026
   ccmap render [--out f.svg]       Render a heatmap SVG locally
                 [--metric tokens|cost] [--weeks 26] [--border] [--rounded] (both opt-in)
                 [--theme ${THEME_HELP}]
                 [--anim none|ember|wave|cascade]
-  ccmap report [--out f.html] [--theme ${THEME_HELP}]
+  ccmap report [--out f.html] [--period <p>] [--theme ${THEME_HELP}]
                                    Render a full shareable HTML report locally
   ccmap login --user <name> --endpoint <url> [--invite <code>]
                                    Claim a specific username (optional — push auto-claims).
@@ -681,13 +750,16 @@ async function main() {
   const cfg = loadConfig();
   switch (cmd) {
     case "scan":
-      cmdScan(cfg);
+      cmdScan(cfg, args);
       break;
     case "render":
       cmdRender(cfg, args);
       break;
     case "report":
       cmdReport(cfg, args);
+      break;
+    case "card":
+      await cmdCard(cfg, args);
       break;
     case "login":
       await cmdLogin(args);
