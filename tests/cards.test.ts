@@ -6,7 +6,8 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import worker from "../server/src/index.js";
-import { CARD_SHAPES, CARD_SIZE, CARD_STYLES, renderCard } from "../src/cards.js";
+import { CARD_SHAPES, CARD_SIZE, CARD_STYLES, citySpec, renderCard, renderSkyline } from "../src/cards.js";
+import { CITY_JS } from "../src/city.js";
 import { sampleData } from "../src/landing.js";
 import { svgToPng } from "../src/raster.js";
 import { renderReport } from "../src/report.js";
@@ -131,4 +132,26 @@ test("a saved default theme does not override the report's own default", () => {
   };
   assert.match(run("report"), /--bg:#0c0a14/);
   assert.match(run("report", "--theme", "claude"), /--bg:#1f1e1d/);
+});
+
+test("the turning city has the towers of the still one, in the same order", () => {
+  const d = data([day("2026-11-02", 400), day("2026-12-10", 100), day("2026-12-12", 1600), day("2026-12-15", 900)]);
+  const opts = { period: "30d", now: NOW };
+  const spec = citySpec(d, opts);
+  const titles = [...renderSkyline(d, opts).matchAll(/<title>(\w+ \d+, \d+):/g)].map((m) => m[1]);
+  // The last cell is the period's last day, so every cell has a date.
+  const last = viewOf(d, "30d", NOW).to;
+  const dates = spec.cells.flatMap((c, i) => (c[2] > 0 ? [addDays(last, i - spec.cells.length + 1)] : []));
+  assert.deepEqual(dates, ["2026-11-02", "2026-12-10", "2026-12-12", "2026-12-15"]);
+  assert.deepEqual(titles, ["Nov 2, 2026", "Dec 10, 2026", "Dec 12, 2026", "Dec 15, 2026"]);
+  assert.deepEqual(spec.cells.filter((c) => c[2] > 0).map((c) => [c[2], c[3]]), [[0.5, 1], [0.25, 0], [1, 0], [0.75, 0]]);
+  assert.equal(spec.cells[spec.peak![0] * 7 + spec.peak![1]][2], 1);
+  assert.equal(citySpec(data([]), { now: NOW }).peak, null);
+});
+
+test("the turning city's script parses and ships with the report", () => {
+  assert.doesNotThrow(() => new Function(CITY_JS));
+  const html = renderReport(sampleData());
+  assert.match(html, /const CITY=\{"weeks":/);
+  assert.match(html, /aria-label="Daily tokens as a skyline/); // still there without scripts
 });

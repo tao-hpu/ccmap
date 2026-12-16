@@ -13,6 +13,9 @@ package version (each release is tagged `vX.Y.Z` in git).
 - `ccmap card` saves a card locally as PNG or SVG. Nothing is uploaded.
 - `--period` for `scan`, `card` and `report`: `7d`, `30d`, `90d`, `year`, `all`
   or a calendar year. `scan --json` prints the numbers for scripts.
+- Report page: the skyline is a 3D model. It turns by itself, can be dragged or
+  turned with the arrow keys, and has a pause button. It starts paused when the
+  system asks for reduced motion; without JavaScript the still image shows.
 - Report page: share panel (download, copy, system share, post on X), period
   switch, light/dark switch, and a chart of which models ran in which weeks.
 - `?card=`, `?shape=` and `?period=` on `/u/:user`, `.svg` and `.png`.

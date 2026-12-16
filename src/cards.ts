@@ -136,14 +136,35 @@ function startOfRun(days: ReportDay[], last: string): string {
 
 interface Plan { x: number; y: number; width: number; tall: number; slope: number; depth: number; clear: [number, number]; top: number } // clear: towers left of x stay below y; top: highest label position
 
-function skyline(k: Ctx, plan: Plan): string {
-  const { c, v, d, dark } = k;
+// The days a skyline shows: whole weeks, Sunday first, ending with the period.
+function cityDays(k: Ctx): { weeks: number; days: ReportDay[] } {
+  const { v, d } = k;
   const last = v.to;
   const first = startOfRun(d.days, last);
   const span = v.period === "all" ? daysBetween(first, last) + 1 : v.days.length;
   const weeks = k.opts.weeks ?? Math.max(k.wide ? 24 : 16, Math.min(k.wide ? 53 : 30, Math.ceil(span / 7) + 1));
   const start = addDays(last, -((weeks - 1) * 7 + weekday(last)));
-  const days = calendar(d.days, start, last);
+  return { weeks, days: calendar(d.days, start, last) };
+}
+
+const STEPS = 12; // tower colours
+const VEIL = 0.78; // how far days outside the period fade into the background
+
+const groundOf = (c: Theme, dark: boolean) => mix(c.bg, c.sub, dark ? 0.16 : 0.2);
+// Shade toward the cold end of the ramp: black turns the yellow towers olive.
+const shadowOf = (c: Theme, dark: boolean) => (dark ? mix(c.scale[0], c.bg, 0.3) : c.scale[3]);
+const shadeOf = (dark: boolean): [number, number] => (dark ? [0.08, 0.5] : [0, 0.32]); // lit side, shaded side
+// Roof, then top, middle and foot of a side.
+function towerColors(c: Theme, dark: boolean, s: number): [string, string, string, string] {
+  return [
+    mix(ramp(c, s / STEPS + (dark ? 0.12 : -0.08)), "#ffffff", dark ? 0.14 : 0.22),
+    ramp(c, s / STEPS), ramp(c, (s / STEPS) * 0.45), mix(c.scale[0], c.bg, dark ? 0.35 : 0),
+  ];
+}
+
+function skyline(k: Ctx, plan: Plan): string {
+  const { c, v, dark } = k;
+  const { weeks, days } = cityDays(k);
 
   // Week vector runs right and slightly down, day vector left and down.
   const wx = plan.width / (weeks + 7 * plan.depth), wy = wx * plan.slope;
@@ -159,10 +180,9 @@ function skyline(k: Ctx, plan: Plan): string {
     const [x, y] = pt(Math.floor(i / 7), i % 7);
     if (day.tokens > 0 && x - wx < plan.clear[0]) tall = Math.min(tall, (y - plan.clear[1]) / Math.sqrt(day.tokens / max));
   });
-  const STEPS = 12;
   const used = new Set<number>();
-  const ground = mix(c.bg, c.sub, dark ? 0.16 : 0.2);
-  const pad = 0.09, VEIL = 0.78;
+  const ground = groundOf(c, dark);
+  const pad = 0.09;
   let tiles = "", towers = "";
   const tops: [number, number, number][] = []; // left, right, top of every tower
   let peak: { x: number; y: number; day: ReportDay } | null = null;
@@ -184,24 +204,23 @@ function skyline(k: Ctx, plan: Plan): string {
     const g =
       poly([pt(a[0], b[1]), pt(b[0], b[1]), pt(b[0], b[1], h), pt(a[0], b[1], h)], `url(#f${id})`) +
       poly([pt(b[0], b[1]), pt(b[0], a[1]), pt(b[0], a[1], h), pt(b[0], b[1], h)], `url(#s${id})`) +
-      poly([pt(a[0], a[1], h), pt(b[0], a[1], h), pt(b[0], b[1], h), pt(a[0], b[1], h)], veil(mix(ramp(c, s / STEPS + (dark ? 0.12 : -0.08)), "#ffffff", dark ? 0.14 : 0.22)));
+      poly([pt(a[0], a[1], h), pt(b[0], a[1], h), pt(b[0], b[1], h), pt(a[0], b[1], h)], veil(towerColors(c, dark, s)[0]));
     towers += k.tips ? `<g class="tw"><title>${shortDate(day.date)}, ${day.date.slice(0, 4)}: ${fmt(day.tokens)} tokens, ${money(day.cost)}${day.unpricedTokens ? " (partial estimate)" : ""}</title>${g}</g>` : g;
     if (!dim && v.peak && day.date === v.peak.date) {
       const [x, y] = pt(w + 0.5, q + 0.5, h);
       peak = { x, y, day };
     }
   });
-  // Shade toward the cold end of the ramp: black turns the yellow towers olive.
-  const shadow = dark ? mix(c.scale[0], c.bg, 0.3) : c.scale[3];
+  const shadow = shadowOf(c, dark), [lit, shaded] = shadeOf(dark);
   let defs = "";
   for (const key of used) {
     const s = Math.abs(key), id = key < 0 ? `d${s}` : s;
-    const top = ramp(c, s / STEPS), mid = ramp(c, (s / STEPS) * 0.45), foot = mix(c.scale[0], c.bg, dark ? 0.35 : 0);
+    const [, top, mid, foot] = towerColors(c, dark, s);
     const stops = (shade: number) =>
       [top, mid, foot]
         .map((hex, i) => `<stop offset="${i * 0.5}" stop-color="${mix(mix(hex, shadow, shade), c.bg, key < 0 ? VEIL : 0)}"/>`)
         .join("");
-    defs += `<linearGradient id="f${id}" x1="0" y1="0" x2="0" y2="1">${stops(dark ? 0.08 : 0)}</linearGradient><linearGradient id="s${id}" x1="0" y1="0" x2="0" y2="1">${stops(dark ? 0.5 : 0.32)}</linearGradient>`;
+    defs += `<linearGradient id="f${id}" x1="0" y1="0" x2="0" y2="1">${stops(lit)}</linearGradient><linearGradient id="s${id}" x1="0" y1="0" x2="0" y2="1">${stops(shaded)}</linearGradient>`;
   }
   let callout = "";
   if (peak) {
@@ -494,6 +513,23 @@ export function renderSkyline(d: ReportData, opts: CardOptions = {}): string {
   const W = 1120, H = 430;
   const k = { ...context(d, opts, W, H), tips: true };
   return `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="Daily tokens as a skyline, one tower per day">${skyline(k, { x: 6, y: 170, width: 1108, tall: 320, slope: 0.17, depth: 0.62, clear: [W, 56], top: 0 })}</svg>`;
+}
+
+// Input for the turning version of the same city, see city.ts.
+export function citySpec(d: ReportData, opts: CardOptions = {}) {
+  const k = context(d, opts, 1120, 430);
+  const { c, v, dark } = k;
+  const { weeks, days } = cityDays(k);
+  const max = Math.max(1, ...days.map((x) => x.tokens));
+  const at = v.peak ? days.findIndex((x) => x.date === v.peak!.date) : -1;
+  return {
+    weeks, bg: c.bg, text: c.text, sub: c.sub, veil: VEIL,
+    ground: groundOf(c, dark), shadow: shadowOf(c, dark), shade: shadeOf(dark),
+    steps: Array.from({ length: STEPS }, (_, i) => towerColors(c, dark, i + 1)),
+    cells: days.map((x, i) => [Math.floor(i / 7), i % 7, x.tokens > 0 ? Math.max(0.01, +Math.sqrt(x.tokens / max).toFixed(3)) : 0, x.date < v.from ? 1 : 0]),
+    peak: at < 0 ? null : [Math.floor(at / 7), at % 7],
+    label: v.peak ? `${shortDate(v.peak.date)}: ${fmt(v.peak.tokens)}` : "",
+  };
 }
 
 export function renderCard(d: ReportData, opts: CardOptions = {}): string {

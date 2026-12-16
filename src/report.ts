@@ -1,6 +1,7 @@
 import { mix, ramp, renderSVG, resolveTheme, themeName } from "./render.js";
 import { SOURCES, type Source } from "./sources.js";
-import { CARD_STYLES, isCardStyle, renderCard, renderSkyline, type CardStyle } from "./cards.js";
+import { CARD_STYLES, citySpec, isCardStyle, renderCard, renderSkyline, type CardStyle } from "./cards.js";
+import { CITY_JS } from "./city.js";
 import { embedSection, SHARE_JS, studioSection, type StudioPeriod } from "./share.js";
 import { FONT_CSS } from "./webfonts.js";
 import { escapeXml as esc } from "./text.js";
@@ -387,6 +388,8 @@ const REPORT_CSS = `${INSTALL_CSS}
   .total .num{font-size:clamp(72px,15vw,168px);line-height:.95;letter-spacing:-.03em}
   .total span{font-size:22px;color:var(--sub)}
   .city{margin:-8px -10px 0} .city svg{display:block;width:100%;height:auto}
+  .city canvas{display:block;width:100%;cursor:grab;touch-action:pan-y pinch-zoom;-webkit-user-select:none;user-select:none} .city canvas.held{cursor:grabbing} .city canvas:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+  .city-bar{display:flex;align-items:center;justify-content:flex-end;gap:14px;margin:6px 10px 18px;font-size:14px;color:var(--sub)}
   .tw.cm-active{filter:brightness(1.35)}
   .facts{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:28px 24px;margin:12px 0 0}
   .facts div{min-width:0} .facts dd{margin:0;font:800 28px/1.15 'CM Display',system-ui,sans-serif;letter-spacing:-.01em} .facts dt{color:var(--sub);font-size:14px;margin-top:4px}
@@ -554,7 +557,7 @@ ${REPORT_CSS}</style></head><body><div class="wrap">
   <div id="tip" class="tip" role="status"></div>
   <footer><a href="${GITHUB}">GitHub</a><a href="https://www.npmjs.com/package/@tao-hpu/ccmap">npm</a>${opts.origin ? `<a href="${esc(pageUrl)}.svg">Badge</a>` : ""}<span>Costs are estimates from public list prices.</span></footer>
 </div>
-<script>${opts.share ? `const BASE=${js(opts.origin || "https://YOUR-CCMAP-HOST")},USER=${js(user)};${SHARE_JS}` : ""}${TOOLTIP_JS}</script>
+<script>${opts.share ? `const BASE=${js(opts.origin || "https://YOUR-CCMAP-HOST")},USER=${js(user)};${SHARE_JS}` : ""}const CITY=${js(citySpec(d, { theme, period: v.period, now: opts.now }))};${CITY_JS}${TOOLTIP_JS}</script>
 </body></html>`;
 }
 
