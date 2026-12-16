@@ -1,7 +1,8 @@
-import { mix, ramp, renderSVG, resolveTheme, themeName } from "./render.js";
+import { mix, ramp, renderSVG, resolveTheme, themeName, type Theme } from "./render.js";
 import { SOURCES, type Source } from "./sources.js";
 import { CARD_STYLES, citySpec, isCardStyle, renderCard, renderSkyline, type CardStyle } from "./cards.js";
 import { CITY_JS } from "./city.js";
+import { VOXEL_BOX, VOXEL_JS, voxels, type VoxelFills } from "./voxel.js";
 import { daysToMap } from "./badge.js";
 import { embedSection, SHARE_JS, studioSection, type StudioPeriod } from "./share.js";
 import { FONT_CSS } from "./webfonts.js";
@@ -304,22 +305,30 @@ function modelBars(L: Strings, v: View): string {
     `<div class="model" data-tip="${esc(L.report.modelTip(m, n.toLocaleString("en-US")))}"><span>${esc(m)}</span><div><i style="width:${Math.max(0.4, (n / top) * 100).toFixed(1)}%"></i></div><b>${L.fmt(n)}</b><em>${esc(sharePercent(n, v.tokens || 1))}</em></div>`).join("")}</div></section>`;
 }
 
-function pixelSprite(t: Tier, c: ReturnType<typeof resolveTheme>, px: number): string {
-  const fills: Record<string, string> = { X: c.scale[2], o: c.scale[1], "#": c.sub };
-  let out = "";
-  t.sprite.forEach((row, y) => [...row].forEach((ch, x) => {
-    if (fills[ch]) out += `<rect x="${x}" y="${y}" width="1" height="1" fill="${fills[ch]}"/>`;
-  }));
-  return `<svg viewBox="0 0 8 8" width="${8 * px}" height="${8 * px}" shape-rendering="crispEdges" aria-hidden="true">${out}</svg>`;
+const lum = (h: string) => { const n = parseInt(h.slice(1), 16); return 0.299 * (n >> 16) + 0.587 * ((n >> 8) & 255) + 0.114 * (n & 255); };
+const isLight = (c: Theme) => parseInt(c.bg.slice(1, 3), 16) > 128;
+const accentOf = (c: Theme, light: boolean) => (light ? c.scale[2] : c.scale[3]);
+const inkOn = (color: string) => (lum(color) > 140 ? "#14101c" : "#ffffff");
+
+const rankFills = (c: Theme): VoxelFills => ({ X: c.scale[2], o: c.scale[1], "#": c.sub });
+// Dark themes shade toward their coldest colour, light ones toward the text.
+const rankShadow = (c: Theme, light: boolean) => (light ? c.text : mix(c.scale[0], c.bg, 0.3));
+
+function rankIcon(t: Tier, fills: VoxelFills, shadow: string, size: number): string {
+  return `<svg viewBox="${VOXEL_BOX}" width="${size}" height="${size}" aria-hidden="true">${voxels(t.sprite, fills, shadow)}</svg>`;
 }
 
-function rankSection(L: Strings, tokens: number, c: ReturnType<typeof resolveTheme>): string {
+function rankSection(L: Strings, tokens: number, c: Theme, light: boolean): string {
   const { idx, tier, next } = rankFor(tokens), R = L.report;
   const line = next
     ? R.next(L.fmt(next.min - tokens), L.ranks[idx + 1])
     : R.top(L.fmt(tier.min));
-  return `<section><h2>${R.rank(L.ranks[idx])}</h2><p class="lead">${line}</p><ol class="ladder">${TIERS.map((t, i) =>
-    `<li class="${i === idx ? "cur" : i < idx ? "done" : ""}"${i === idx ? ' aria-current="true"' : ""}>${pixelSprite(t, c, 5)}<b>${L.ranks[i]}</b><span>${i ? L.fmt(t.min) : "0"}</span></li>`).join("")}</ol></section>`;
+  const fills = rankFills(c), shadow = rankShadow(c, light);
+  // On the highlighted tile the icon takes the tile's text colour.
+  const accent = accentOf(c, light), onAccent = inkOn(accent);
+  const solid = { X: onAccent, o: mix(onAccent, c.scale[1], 0.45), "#": onAccent };
+  return `<section><div class="rank-now">${rankIcon(tier, fills, shadow, 132)}<div><h2>${R.rank(L.ranks[idx])}</h2><p class="lead">${line}</p></div></div><ol class="ladder">${TIERS.map((t, i) =>
+    `<li class="${i === idx ? "cur" : i < idx ? "done" : ""}"${i === idx ? ' aria-current="true"' : ""}>${i === idx ? rankIcon(t, solid, accent, 56) : rankIcon(t, fills, shadow, 56)}<b>${L.ranks[i]}</b><span>${i ? L.fmt(t.min) : "0"}</span></li>`).join("")}</ol></section>`;
 }
 
 function periodsOf(L: Strings, d: ReportData, current: string, now?: Date): StudioPeriod[] {
@@ -341,12 +350,11 @@ const COUNTERPART: Record<string, string> = {
 
 export function pageStyle(theme: string): string {
   const c = resolveTheme(theme);
-  const light = parseInt(c.bg.slice(1, 3), 16) > 128;
+  const light = isLight(c);
   // Buttons need 4.5:1 text: pick the label colour per theme.
-  const lum = (h: string) => { const n = parseInt(h.slice(1), 16); return 0.299 * (n >> 16) + 0.587 * ((n >> 8) & 255) + 0.114 * (n & 255); };
-  const accent = light ? c.scale[2] : c.scale[3];
+  const accent = accentOf(c, light);
   return `${FONT_CSS}
-  :root{color-scheme:${light ? "light" : "dark"};--bg:${c.bg};--fg:${c.text};--sub:${light ? mix(c.sub, c.text, 0.35) : c.sub};--raise:${c.empty};--line:${c.border};--accent:${accent};--on-accent:${lum(accent) > 140 ? "#14101c" : "#ffffff"};--hot:${c.scale[2]}}
+  :root{color-scheme:${light ? "light" : "dark"};--bg:${c.bg};--fg:${c.text};--sub:${light ? mix(c.sub, c.text, 0.35) : c.sub};--raise:${c.empty};--line:${c.border};--accent:${accent};--on-accent:${inkOn(accent)};--hot:${c.scale[2]}}
   *{box-sizing:border-box}
   body{margin:0;background:var(--bg);color:var(--fg);font:400 16px/1.55 'CM Text','PingFang SC','Microsoft YaHei','Noto Sans SC',system-ui,sans-serif;-webkit-font-smoothing:antialiased}
   .wrap{max-width:1120px;margin:0 auto;padding:0 28px 72px}
@@ -424,7 +432,8 @@ const REPORT_CSS = `${INSTALL_CSS}
   .ladder li{display:flex;flex-direction:column;align-items:flex-start;gap:8px;padding:16px 12px;background:var(--raise);font-size:13px;line-height:1.25}
   .ladder b{font-weight:600} .ladder span{color:var(--sub);font:500 12px 'CM Mono',monospace;margin-top:auto}
   .ladder li:not(.cur):not(.done) svg{filter:grayscale(1);opacity:.4} .ladder li:not(.cur):not(.done) b{color:var(--sub)}
-  .ladder .cur{background:var(--accent);color:var(--on-accent)} .ladder .cur span{color:inherit} .ladder .cur rect{fill:var(--on-accent)}
+  .ladder .cur{background:var(--accent);color:var(--on-accent)} .ladder .cur span{color:inherit}
+  .rank-now{display:flex;align-items:center;gap:24px;margin-bottom:20px} .rank-now svg{flex:none;-webkit-user-select:none;user-select:none;margin-left:-12px} .rank-now .lead{margin-bottom:0} .ladder svg{margin:-6px 0 -2px -7px}
   .studio-grid{display:grid;grid-template-columns:minmax(0,3fr) minmax(300px,2fr);gap:36px;align-items:start}
   .stage{display:flex;align-items:center;justify-content:center;background:var(--raise);padding:24px;min-height:380px}
   .stage img{display:block;width:100%;aspect-ratio:1200/630} .stage img[data-shape=portrait]{width:min(100%,400px);aspect-ratio:3/4}
@@ -550,14 +559,14 @@ ${REPORT_CSS}</style></head><body><div class="wrap">
     <div><h2>${R.weekday}</h2>${weekdayBars(L, v.days, c)}</div>
   </section>
 
-  ${rankSection(L, d.totals.tokens, c)}
+  ${rankSection(L, d.totals.tokens, c, isLight(c))}
 
   ${opts.share ? `<section class="cta"><div><h2>${R.ctaTitle}</h2><p>${R.cta}</p></div>${installBox(L)}</section>` : ""}
   </main>
   <div id="tip" class="tip" role="status"></div>
   <footer><a href="${GITHUB}">GitHub</a><a href="https://www.npmjs.com/package/@tao-hpu/ccmap">npm</a>${opts.origin ? `<a href="${esc(pageUrl)}.svg${lang === "zh" ? "?lang=zh" : ""}">${R.badge}</a>` : ""}<span>${R.disclaimer}</span></footer>
 </div>
-<script>const T=${js(L.js)};${opts.share ? `const BASE=${js(opts.origin || "https://YOUR-CCMAP-HOST")},USER=${js(user)},LANG=${js(outside ?? "")},PNG=${!!opts.png};${SHARE_JS}` : ""}const CITY=${js(citySpec(d, { theme, lang, period: v.period, now: opts.now }))};${CITY_JS}${TOOLTIP_JS}</script>
+<script>const T=${js(L.js)};${opts.share ? `const BASE=${js(opts.origin || "https://YOUR-CCMAP-HOST")},USER=${js(user)},LANG=${js(outside ?? "")},PNG=${!!opts.png};${SHARE_JS}` : ""}const CITY=${js(citySpec(d, { theme, lang, period: v.period, now: opts.now }))};${CITY_JS}const RANK=${js({ rows: rankFor(d.totals.tokens).tier.sprite, fills: rankFills(c), shadow: rankShadow(c, isLight(c)) })};${VOXEL_JS}${TOOLTIP_JS}</script>
 </body></html>`;
 }
 

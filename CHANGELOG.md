@@ -34,6 +34,9 @@ package version (each release is tagged `vX.Y.Z` in git).
   keep `claude` as their default. Earlier versions saved `claude` in every config
   file, so for reports and cards a saved `claude` counts as not set; pass
   `--theme claude` to get it.
+- Rank icons are drawn as blocks of cubes instead of flat pixels, on reports and
+  share cards. On a report the current rank makes one turn when it comes into view
+  (not with reduced motion) and can be dragged.
 - Servers keep 1,500 days per user, up from 400, so past calendar years stay whole.
 - `push` uploads token counts per model per day. Before, model counts were
   uploaded as a total only. Cards for a period need this.

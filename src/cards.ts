@@ -1,6 +1,7 @@
 import { SOURCES } from "./sources.js";
 import { animCss, badgeFrame, badgeHeader, badgeWidth, mix, ramp, resolveTheme, wordmark, type Theme } from "./render.js";
 import { qrMatrix } from "./qr.js";
+import { voxels } from "./voxel.js";
 import { STRINGS, type Lang, type Strings } from "./i18n.js";
 import { escapeXml, fitSize, text, textMask, textWidth } from "./text.js";
 import {
@@ -70,15 +71,11 @@ function qr(url: string, x: number, y: number, size: number, paper = "#ffffff"):
   return `<rect x="${P(x)}" y="${P(y)}" width="${size}" height="${size}" fill="${paper}"/><path d="${d}" fill="#0a0a0a" shape-rendering="crispEdges"/>`;
 }
 
+// The rank icon in the place of an 8×8 grid of `px` squares.
 function sprite(rows: string[], x: number, y: number, px: number, c: Theme, accent: string): string {
-  const fills: Record<string, string> = { X: accent, o: ramp(c, 0.5), "#": c.sub };
-  let out = "";
-  rows.forEach((row, r) =>
-    [...row].forEach((ch, i) => {
-      if (fills[ch]) out += `<rect x="${P(x + i * px)}" y="${P(y + r * px)}" width="${px}" height="${px}" fill="${fills[ch]}"/>`;
-    })
-  );
-  return `<g shape-rendering="crispEdges">${out}</g>`;
+  const s = px * 8, dark = luminance(c.bg) < 0.5;
+  const art = voxels(rows, { X: accent, o: ramp(c, 0.5), "#": c.sub }, dark ? shadowOf(c, dark) : c.text);
+  return `<g transform="translate(${P(x + s * 0.52)} ${P(y + s / 2)}) scale(${(s * 0.13).toFixed(3)})">${art}</g>`;
 }
 
 // Figures in a row, each over its caption.
