@@ -6,6 +6,8 @@ package version (each release is tagged `vX.Y.Z` in git).
 
 ## [Unreleased]
 
+## [0.5.0] — 2026-12-16
+
 ### Added
 
 - Share cards in three designs (`skyline`, `mosaic`, `receipt`), each wide
@@ -493,6 +495,7 @@ First public release.
 - Only per-day token/cost counts and model names ever leave the machine — never
   prompts, code, or project names.
 
+[0.5.0]: https://github.com/tao-hpu/ccmap/releases/tag/v0.5.0
 [0.4.0]: https://github.com/tao-hpu/ccmap/releases/tag/v0.4.0
 [0.3.0]: https://github.com/tao-hpu/ccmap/releases/tag/v0.3.0
 [0.2.0]: https://github.com/tao-hpu/ccmap/releases/tag/v0.2.0
